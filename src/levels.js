@@ -10,6 +10,7 @@ export const TOWN_NAME = 'Bellflower';
 const RAW_LEVELS = [
   {
     name: 'Pinewood Hollow',
+    zone: 'hollow',
     subtitle: 'Light up the 5 cabins in the hollow',
     goal: 0.7,
     spawn: [0, 12, 0],
@@ -24,7 +25,7 @@ const RAW_LEVELS = [
       { name: 'Hare Cottage', x: 14, z: 13, w: 6, d: 4.6, h: 2.9, color: 0x8a7c78, face: [14, 4] },
     ],
     // Trampolines throw you high enough to land on the roofs.
-    trampolines: [[-17.3, 0.0], [17.8, 0.5]],
+    trampolines: [['Birch Cabin', -1], ['Hare Cottage', 1]],
     cars: [[-15, 4.3, 0, 0], [16.5, 4.1, Math.PI, 1]],
     trees: [[-17, -9, 1.3], [16.5, -10, 1.25], [-6, -15.5, 1.45], [9, -16, 1.2], [-18, 7, 1.1], [18, 8, 1.05], [-2.5, 18, 1.0], [-3.5, -1.5, 0.75]],
     bareTrees: [[-17, 14, 1.0], [13, -13, 1.1]],
@@ -37,6 +38,7 @@ const RAW_LEVELS = [
   },
   {
     name: 'Frostbrook Lane',
+    zone: 'brook', // frozen brook, wooden bridge, skating pond
     subtitle: 'Light up the 6 cabins along the lane',
     goal: 0.72,
     spawn: [-19, 0, -Math.PI / 2],
@@ -52,18 +54,19 @@ const RAW_LEVELS = [
       { name: 'Pike Cabin', x: -17, z: 8, w: 6, d: 4.6, h: 2.9, color: 0x8c8274, face: [-17, 0] },
     ],
     // Trampolines throw you high enough to land on the roofs.
-    trampolines: [[-2.5, -7.5], [11.2, -8.8]],
+    trampolines: [['Miller Cabin', 1], ['Otter Lodge', 1]],
     cars: [[5.5, 0.85, 0, 2], [13, -0.9, Math.PI, 3]],
-    trees: [[-18, -10, 1.2], [21, -13.5, 1.3], [-1, -14, 1.4], [17, 13, 1.1], [-18, 13.5, 1.2], [1.5, 12.5, 1.0], [-2, -5, 0.8], [2, 5, 0.75]],
+    trees: [[-18, -10, 1.2], [21, -13.5, 1.3], [-6.8, -15.5, 1.4], [17, 13, 1.1], [-18, 13.5, 1.2], [-2, -5, 0.8], [3.2, 5, 0.75]],
     bareTrees: [[-13, 13, 1.0], [11.5, -3.6, 0.9]],
     lamps: [[-12, 2.3], [-2, 2.3], [8, 2.3], [16, 2.3]],
-    rocks: [[-22, 3.5, 1.2], [22.6, -2.4, 1.2], [0, 17, 1.4], [-4, -16, 1.1], [14.5, 3.2, 0.7], [-5, -3.4, 1.0], [-3.9, -2.6, 0.6], [3.8, 3.6, 1.0], [4.9, 2.7, 0.6]],
+    rocks: [[-22, 3.5, 1.2], [22.6, -2.4, 1.2], [-4, -16, 1.1], [14.5, 3.2, 0.7], [-5, -3.4, 1.0], [-3.9, -2.6, 0.6], [3.8, 3.6, 1.0], [4.9, 2.7, 0.6]],
     fences: [[-17, 3.4, -13.5, 3.4], [13, -3.2, 20, -3.2]],
     mounds: [[-12, 5, 0.9], [13, -5, 0.8], [3, 3.5, 0.6]],
     coins: [[-9, 6.5, -7.5], [5, 6.9, -8], [-6, 6.3, 7.5], [9.5, 6.6, 7.5], [-14, 1, 0], [-6, 1, 0], [2, 1, 0], [10, 1, 0], [18, 1, 0], [-2, 1, -3], [3, 1, 3], [0, 1, -12]],
   },
   {
     name: 'Snowberry Ridge',
+    zone: 'ridge', // steep chalets, snowmobile
     subtitle: 'Light up the 7 cabins around the ridge',
     goal: 0.74,
     spawn: [0, 13, 0],
@@ -73,16 +76,16 @@ const RAW_LEVELS = [
       { x: 0, z: 9, w: 3, l: 14 },
     ],
     houses: [
-      { name: 'Holly Cabin', x: -11.5, z: -3, w: 6, d: 4.6, h: 2.9, color: 0x8c7d80, face: [0, -3] },
-      { name: 'Larch Cabin', x: -8.1, z: -11.1, w: 6, d: 4.6, h: 3.0, color: 0x7f8090, face: [0, -3] },
+      { name: 'Holly Cabin', style: 'chalet', x: -11.5, z: -3, w: 6, d: 4.6, h: 2.9, color: 0x8c7d80, face: [0, -3] },
+      { name: 'Larch Cabin', style: 'chalet', x: -8.1, z: -11.1, w: 6, d: 4.6, h: 3.0, color: 0x7f8090, face: [0, -3] },
       { name: 'Ridge Lodge', stories: 2, porch: false, x: 0, z: -14.8, w: 8.5, d: 5.4, h: 3.4, color: 0x82786e, face: [0, -3], reward: 8 },
-      { name: 'Juniper Cabin', x: 8.1, z: -11.1, w: 6, d: 4.6, h: 3.0, color: 0x88807a, face: [0, -3] },
-      { name: 'Wren Cabin', x: 11.5, z: -3, w: 6, d: 4.6, h: 2.9, color: 0x7c7f8c, face: [0, -3] },
-      { name: 'Aspen Cabin', x: -10, z: 11.5, w: 6, d: 4.6, h: 2.9, color: 0x8a7f86, face: [0, 11.5] },
+      { name: 'Juniper Cabin', style: 'chalet', x: 8.1, z: -11.1, w: 6, d: 4.6, h: 3.0, color: 0x88807a, face: [0, -3] },
+      { name: 'Wren Cabin', style: 'chalet', x: 11.5, z: -3, w: 6, d: 4.6, h: 2.9, color: 0x7c7f8c, face: [0, -3] },
+      { name: 'Aspen Cabin', style: 'chalet', x: -10, z: 11.5, w: 6, d: 4.6, h: 2.9, color: 0x8a7f86, face: [0, 11.5] },
       { name: 'Fern Cottage', stories: 2, porch: false, x: 12, z: 13, w: 6, d: 4.6, h: 2.9, color: 0x7f868a, face: [0, 13] },
     ],
     // Trampolines throw you high enough to land on the roofs.
-    trampolines: [[6, -6.5], [-6, -6.5]],
+    trampolines: [['Holly Cabin', -1], ['Wren Cabin', 1]],
     cars: [[0, 7.5, Math.PI / 2, 4], [-2.5, -0.5, 0, 5]],
     trees: [[-4.5, -9, 1.0], [4.5, -9, 1.0], [-15, -12, 1.4], [15, -12, 1.4], [-6, 5.5, 0.9], [-16, 4, 1.2], [16.5, 5, 1.1], [0, -21, 1.5]],
     bareTrees: [[-15.5, 16, 1.0], [17, 17, 0.9]],
@@ -90,10 +93,12 @@ const RAW_LEVELS = [
     rocks: [[-9, 3.5, 1.1], [9.5, 3, 1.0], [-4, 16.5, 1.2], [17, -1, 1.3], [-17, -1, 1.3], [-6.8, 0.6, 1.0], [-6.2, 1.8, 0.6], [6.8, -0.2, 1.0], [7.4, 1.0, 0.6]],
     fences: [[-3.5, 4, -3.5, 15], [3.5, 15, 3.5, 13]],
     mounds: [[-8, 10, 1], [10, 6.5, 0.7]],
-    coins: [[0, 7.4, -14.8], [-11.5, 6, -3], [11.5, 6, -3], [-3, 1, -3], [3, 1, -3], [0, 1, 4], [-6, 4.6, -6.5], [6, 4.6, -6.5], [0, 1, -9], [-1.5, 1, 11], [1.5, 1, 11], [-14, 1, 1], [14, 1, 1]],
+    coins: [[0, 7.4, -14.8], [-11.5, 6, -3], [11.5, 6, -3], [-3, 1, -3], [3, 1, -3], [0, 1, 4], [-6, 1, -6.5], [6, 1, -6.5], [0, 1, -9], [-1.5, 1, 11], [1.5, 1, 11], [-14, 1, 1], [14, 1, 1]],
   },
   {
     name: 'Old Mill Square',
+    zone: 'plaza', // cobbled plaza, market stalls, gazebo
+    gazebo: [-15.8, -6.2],
     subtitle: 'Light 6 buildings and the Town Tree',
     goal: 0.76,
     spawn: [0, 17, 0],
@@ -107,24 +112,26 @@ const RAW_LEVELS = [
     houses: [
       { name: 'Corner Inn', stories: 2, porch: false, x: -10, z: -9.5, w: 7.5, d: 5.4, h: 3.3, color: 0x8a7a72, face: [0, 0], reward: 8 },
       { name: 'Old Mill', x: 10, z: -9.5, w: 7, d: 5.2, h: 3.2, color: 0x7d7a88, face: [0, 0] },
-      { name: 'Toy Shop', x: -10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8c8086, face: [0, 0] },
-      { name: 'Cocoa Café', x: 10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8a8174, face: [0, 0] },
+      { name: 'Toy Shop', style: 'shop', awning: 0xc8303c, x: -10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8c8086, face: [0, 0] },
+      { name: 'Cocoa Café', style: 'shop', awning: 0x8a4a2a, x: 10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8a8174, face: [0, 0] },
       { name: 'Chapel', x: 0, z: -17.5, w: 7, d: 5, h: 3.4, color: 0x8e8a90, face: [0, 0], reward: 8 },
-      { name: 'Bakery', stories: 2, porch: false, x: 19.5, z: 5.5, w: 6.5, d: 5, h: 3.0, color: 0x8c7c70, face: [0, 0] },
+      { name: 'Bakery', style: 'shop', awning: 0xd88a2a, stories: 2, porch: false, x: 19.5, z: 5.5, w: 6.5, d: 5, h: 3.0, color: 0x8c7c70, face: [0, 0] },
     ],
     // Trampolines throw you high enough to land on the roofs.
-    trampolines: [[-13, 3.8], [13, -4]],
+    trampolines: [['Corner Inn', -1], ['Cocoa Café', 1]],
     cars: [[-12, 0.6, 0, 1], [0.6, -11, Math.PI / 2, 2]],
     trees: [[-17, -2, 1.2], [20.5, 13, 1.2], [-8, -19.5, 1.3], [4, 18, 1.1], [-16, 15, 1.0], [16, -15, 1.0]],
     bareTrees: [[-16, -15, 1.0], [15, 16, 1.0]],
     lamps: [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]],
-    rocks: [[-7, 3, 0.8], [7, -3, 0.8], [11, 17.5, 1.2], [-19, -8, 1.3], [-4.2, -6.9, 1.0], [-3.2, -7.9, 0.6], [-4.2, 7.0, 1.0], [-3.2, 8.0, 0.6]],
+    rocks: [[11, 17.5, 1.2], [-19, -8, 1.3], [-4.2, -6.9, 1.0], [-3.2, -7.9, 0.6], [-4.2, 7.0, 1.0], [-3.2, 8.0, 0.6]],
     fences: [[-15.5, 3.5, -15.5, 11], [15.5, -3.5, 15.5, -11]],
-    mounds: [[-7, -3, 0.7], [7, 3, 0.7]],
-    coins: [[0, 10.5, 0], [-10, 7.2, -9.5], [10, 7, -9.5], [-6.5, 1, 0], [6.5, 1, 0], [0, 1, 6.5], [0, 1, -6.5], [-13, 4.6, 3.8], [13, 4.6, -4], [-10, 1, -2], [10, 1, 2], [0, 1, 13], [2.5, 1, -13]],
+    mounds: [],
+    coins: [[0, 10.5, 0], [-10, 7.2, -9.5], [10, 7, -9.5], [-6.5, 1, 0], [6.5, 1, 0], [0, 1, 6.5], [0, 1, -6.5], [-13, 1, 3.8], [13, 1, -4], [-10, 1, -2], [10, 1, 2], [0, 1, 13], [2.5, 1, -13]],
   },
   {
     name: 'Evergreen Market',
+    zone: 'market', // brick storefronts, stalls
+    stalls: [[-4.6, 4.0, Math.PI], [4.6, 4.0, Math.PI], [-4.8, -3.9, 0]],
     subtitle: 'Light 7 shops and the Market Tree',
     goal: 0.78,
     spawn: [-21, 0, -Math.PI / 2],
@@ -132,17 +139,17 @@ const RAW_LEVELS = [
     roads: [{ x: 0, z: 0, w: 50, l: 3.6 }],
     bigTree: { name: 'Market Tree', x: 0, z: 8.5, H: 7, R: 2.4 },
     houses: [
-      { name: 'Bookshop', stories: 2, porch: false, x: -11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x857c8e, face: [-11, 0] },
+      { name: 'Bookshop', style: 'shop', awning: 0x2f5aa8, stories: 2, porch: false, x: -11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x857c8e, face: [-11, 0] },
       { name: 'Town Hall', stories: 2, porch: false, x: 0, z: -8.5, w: 9, d: 5.8, h: 3.5, color: 0x8c8278, face: [0, 0], reward: 10 },
-      { name: 'Florist', x: 11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x8e7f84, face: [11, 0] },
-      { name: 'Candle Shop', x: -11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x8a8070, face: [-11.5, 0] },
-      { name: 'Clockmaker', stories: 2, porch: false, x: 11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x7c8090, face: [11.5, 0] },
-      { name: 'Post Office', stories: 2, x: 19.5, z: -8, w: 6.5, d: 5, h: 3.1, color: 0x88808a, face: [19.5, 0] },
-      { name: 'Tailor', x: 19.5, z: 9, w: 6, d: 4.6, h: 2.9, color: 0x8a8478, face: [19.5, 0] },
+      { name: 'Florist', style: 'shop', awning: 0xd85a8a, x: 11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x8e7f84, face: [11, 0] },
+      { name: 'Candle Shop', style: 'shop', awning: 0xd88a2a, x: -11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x8a8070, face: [-11.5, 0] },
+      { name: 'Clockmaker', style: 'shop', awning: 0x2f7a5a, stories: 2, porch: false, x: 11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x7c8090, face: [11.5, 0] },
+      { name: 'Post Office', style: 'shop', awning: 0xc8303c, stories: 2, porch: false, x: 19.5, z: -8, w: 6.5, d: 5, h: 3.1, color: 0x88808a, face: [19.5, 0] },
+      { name: 'Tailor', style: 'shop', awning: 0x6a3a8a, x: 19.5, z: 9, w: 6, d: 4.6, h: 2.9, color: 0x8a8478, face: [19.5, 0] },
     ],
     forestInner: 28,
     // Trampolines throw you high enough to land on the roofs.
-    trampolines: [[-5.8, -3.6], [17.5, 4.2]],
+    trampolines: [['Bookshop', -1], ['Florist', 1]],
     cars: [[8, 1.0, 0, 0], [-10.5, -1.0, Math.PI, 3]],
     trees: [[-18, 10, 1.1], [24, -14, 1.1], [-5.5, -15, 1.3], [5.5, -15, 1.3], [25, 14, 1.0], [-19, -10, 1.2], [5.5, 14, 0.9]],
     bareTrees: [[-5, 14, 1.0], [23.5, 3.5, 0.9]],
@@ -167,10 +174,14 @@ function spread(L) {
   o.roads = (L.roads ?? []).map((r) => ({ ...r, x: r.x * SPREAD, z: r.z * SPREAD, w: r.w * SPREAD, l: r.l * SPREAD }));
   o.houses = L.houses.map((h) => ({ ...h, x: h.x * SPREAD, z: h.z * SPREAD, face: h.face && [h.face[0] * SPREAD, h.face[1] * SPREAD] }));
   if (L.bigTree) o.bigTree = { ...L.bigTree, x: L.bigTree.x * SPREAD, z: L.bigTree.z * SPREAD };
-  for (const k of ['trees', 'bareTrees', 'lamps', 'rocks', 'mounds', 'cars', 'trampolines']) if (L[k]) o[k] = L[k].map(xz);
+  for (const k of ['trees', 'bareTrees', 'lamps', 'rocks', 'mounds', 'cars']) if (L[k]) o[k] = L[k].map(xz);
+  if (L.trampolines) o.trampolines = L.trampolines.map((t) => (typeof t[0] === 'string' ? t : xz(t)));
   if (L.fences) o.fences = L.fences.map(([a, b, c, d]) => [a * SPREAD, b * SPREAD, c * SPREAD, d * SPREAD]);
   if (L.coins) o.coins = L.coins.map(([x, y, z]) => [x * SPREAD, y, z * SPREAD]);
   o.forestInner = (L.forestInner ?? 25) * SPREAD;
+  o.spread = SPREAD;
+  if (L.gazebo) o.gazebo = xz(L.gazebo);
+  if (L.stalls) o.stalls = L.stalls.map(xz);
   return o;
 }
 

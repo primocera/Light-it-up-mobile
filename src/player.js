@@ -3,8 +3,8 @@ import { clamp } from './util.js';
 import { Ferret } from './ferret.js';
 
 const RADIUS = 0.3;
-const PIVOT_H = 1.7; // camera orbits a point this high above the ferret's feet
-const CAM_DIST = 2.75;
+const PIVOT_H = 1.35; // camera orbits a point this high above the ferret's feet
+const CAM_DIST = 4.4; // high and behind, looking down on the ferret like the PC game
 const PITCH_MIN = -0.7; // looking up
 const PITCH_MAX = 1.15; // looking down
 const TURN_RATE = 12;
@@ -18,6 +18,7 @@ const _right = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _pivot = new THREE.Vector3();
 const _dir = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
 
 /** Shortest signed angle from a to b. */
 const angDiff = (a, b) => {
@@ -41,11 +42,13 @@ export class Player {
 
     this.pos = new THREE.Vector3();
     this.yaw = 0;
-    this.pitch = 0.28;
+    this.pitch = 0.42;
     this.facing = 0;
     this.targetFacing = 0;
     this.faceHold = 0;
-    this.speed = 3.8;
+    this.speed = 4.6;
+    this.vel = new THREE.Vector3(); // horizontal velocity (momentum)
+    this.launch = null; // trampoline arc carrying you onto a roof
     this.moving = 0;
     this.bobPhase = 0;
     this.colliders = [];
@@ -111,8 +114,10 @@ export class Player {
     this.grounded = true;
     this.yaw = yaw;
     this.facing = this.targetFacing = yaw;
-    this.pitch = 0.28;
+    this.pitch = 0.42;
     this.moving = 0;
+    this.vel.set(0, 0, 0);
+    this.launch = null;
     this.faceHold = 0;
     this.camDist = CAM_DIST;
     this._apply(0);
@@ -150,11 +155,20 @@ export class Player {
       if (this.autoJump && this.grounded && this._autoCd <= 0 && this._ledgeAhead(_d)) {
         if (this.jump()) { this.onJump?.(); this._autoCd = 0.5; }
       }
-      _d.multiplyScalar(mag * this.speed * dt);
-      this.pos.add(_d);
     } else if (this.faceHold > 0) {
       this.faceHold -= dt;
     }
+    // Momentum: ease up to speed and glide to a stop (less grip in the air).
+    _v2.copy(_d).multiplyScalar(mag > 0.05 ? mag * this.speed : 0);
+    if (this.launch) {
+      // Trampoline arc: carried toward the roof, you can still nudge it.
+      _v2.multiplyScalar(0.25).add(this.launch);
+      this.vel.copy(_v2);
+    } else {
+      const grip = this.grounded ? (mag > 0.05 ? 10 : 7) : 2.5;
+      this.vel.lerp(_v2, Math.min(1, dt * grip));
+    }
+    this.pos.addScaledVector(this.vel, dt);
     this._autoCd -= dt;
     this._collide();
     // In first person the body always faces where you look.
@@ -176,12 +190,19 @@ export class Player {
         this.pos.y = support;
         this.vy = 0;
         this.grounded = true;
+        if (this.launch) { this.vel.multiplyScalar(0.3); this.launch = null; }
         const c = this._supportC;
         if (c?.bounce) {
-          // Trampoline: boing! Straight back up, high.
+          // Trampoline: boing! Arcs you up onto the roof it stands beside.
           this.vy = c.bounce;
           this.grounded = false;
           c.squash = 1;
+          if (c.aim) {
+            // Time until we come back down to roof height, then aim there.
+            const H = c.aim.y - this.pos.y, a = GRAVITY / 2;
+            const t = (this.vy + Math.sqrt(Math.max(0, this.vy * this.vy - 4 * a * H))) / (2 * a);
+            this.launch = new THREE.Vector3((c.aim.x - this.pos.x) / t, 0, (c.aim.z - this.pos.z) / t);
+          }
           this.model.playJump();
           this.onBounce?.();
         } else {
@@ -193,7 +214,8 @@ export class Player {
       this.pos.y = support; // step up small ledges
     }
 
-    this.moving += ((mag > 0.05 ? mag : 0) - this.moving) * Math.min(1, dt * 8);
+    const spd = Math.hypot(this.vel.x, this.vel.z) / this.speed;
+    this.moving += (Math.min(1, spd) - this.moving) * Math.min(1, dt * 8);
     this.bobPhase += dt * 11 * this.moving;
     this._apply(dt);
   }
@@ -301,6 +323,10 @@ function roofHeight(c, x, z) {
   const dx = x - c.x, dz = z - c.z;
   const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
   const r = c.roof;
+  if (r.type === 'flat') {
+    if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
+    return r.h;
+  }
   if (r.type === 'gable') {
     if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
     return r.h + r.rh * (1 - Math.abs(lz) / r.halfD);
