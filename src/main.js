@@ -46,10 +46,11 @@ const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
 scene.add(camera);
 const atmosphere = setupAtmosphere(scene, renderer);
 
-const composer = new EffectComposer(renderer);
+// MSAA render target: the post chain otherwise drops anti-aliasing (jaggy, soft look).
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType }));
 composer.addPass(new RenderPass(scene, camera));
 // Only HDR bulbs cross the threshold; the bright snow must not bloom.
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 1.05, 0.55, 0.9);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.35, 1.45);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // Soft vignette + a touch of warmth in the highlights, like a holiday postcard.
@@ -62,7 +63,7 @@ composer.addPass(new ShaderPass({
       float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
       c.rgb += vec3(0.05, 0.025, -0.02) * smoothstep(0.55, 1.0, l);
       vec2 d = vUv - 0.5;
-      c.rgb *= 1.0 - smoothstep(0.38, 0.85, length(d * vec2(1.15, 1.0))) * 0.42;
+      c.rgb *= 1.0 - smoothstep(0.45, 0.95, length(d * vec2(1.15, 1.0))) * 0.3;
       gl_FragColor = c;
     }`,
 }));
@@ -741,8 +742,9 @@ function frame() {
   perf.frames++;
   perf.time += dt;
   if (perf.time > 3 && perf.checks < 3) {
-    if (perf.frames / perf.time < 40 && pixelRatio > 1) {
-      pixelRatio = Math.max(1, pixelRatio - 0.5);
+    const floor = (window.devicePixelRatio || 1) >= 2 ? 1.5 : 1;
+    if (perf.frames / perf.time < 32 && pixelRatio > floor) {
+      pixelRatio = Math.max(floor, pixelRatio - 0.25);
       resize();
     }
     perf = { frames: 0, time: 0, checks: perf.checks + 1 };

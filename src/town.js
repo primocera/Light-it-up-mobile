@@ -286,12 +286,12 @@ function bareTreeGeometry(seed = 3) {
 function makeMats() {
   const tx = textures();
   return {
-    snow: new THREE.MeshLambertMaterial({ color: 0xd0d6ee, map: tx.snow }),
+    snow: new THREE.MeshLambertMaterial({ color: 0xf0f1ff, map: tx.snow }),
     path: new THREE.MeshLambertMaterial({ color: 0xb4b9d6, map: tx.snow }),
     roof: new THREE.MeshLambertMaterial({ color: 0xe2e5f5, map: tx.shingles }),
-    roofSnow: new THREE.MeshLambertMaterial({ color: 0xe0e4f6 }),
+    roofSnow: new THREE.MeshLambertMaterial({ color: 0xf4f5ff }),
     fascia: new THREE.MeshLambertMaterial({ color: 0x4a4250 }),
-    trim: new THREE.MeshLambertMaterial({ color: 0xbfc0cf }),
+    trim: new THREE.MeshLambertMaterial({ color: 0xe8eaf4 }),
     door: new THREE.MeshLambertMaterial({ color: 0x3e3038 }),
     stone: new THREE.MeshLambertMaterial({ color: 0x4f4a58 }),
     trunk: new THREE.MeshLambertMaterial({ color: 0x3a2a26 }),
@@ -327,7 +327,7 @@ function buildHouse(def, ctx) {
   colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1 });
 
   // Weathered wood siding: the house colour pulled toward a cool grey-brown.
-  const wood = new THREE.Color(color).lerp(new THREE.Color(0xb0a4a2), 0.6);
+  const wood = new THREE.Color(color).lerp(new THREE.Color(0x4c5878), 0.7);
   const wallMat = new THREE.MeshLambertMaterial({ color: wood, map: tx.planks, side: THREE.DoubleSide });
   const body = new THREE.Mesh(worldUV(new THREE.BoxGeometry(w, h, d), w, h, d, 1.6), wallMat);
   body.position.y = h / 2;

@@ -10,8 +10,8 @@ import { glowTexture } from './util.js';
 export const NIGHTFALL_SECS = 300;
 
 const DUSK = {
-  top: 0x4f5fae, mid: 0x8e98d4, horizon: 0xc9c5ea, fog: 0xb3b1e0, fogDensity: 0.0145,
-  hemiSky: 0x9aa6ff, hemiGround: 0x8a8cc8, hemi: 1.0, sun: 0xfff0e4, sunI: 1.35, fill: 0x8f9cff, fillI: 0.4,
+  top: 0x5868b8, mid: 0x98a2dc, horizon: 0xd2cdee, fog: 0xbab6e4, fogDensity: 0.0085,
+  hemiSky: 0x8a96f0, hemiGround: 0x6a6cb8, hemi: 0.85, sun: 0xfff1e2, sunI: 1.75, fill: 0x8f9cff, fillI: 0.3,
   mtn: 0xb6b6e2, cap: 0xc8c7ec, exposure: 1.1,
 };
 const NIGHT = {
@@ -19,7 +19,7 @@ const NIGHT = {
   hemiSky: 0x5a68c0, hemiGround: 0x22264e, hemi: 0.75, sun: 0xaebcff, sunI: 0.7, fill: 0x5d52a8, fillI: 0.18,
   mtn: 0x252a5c, cap: 0x3f4584, exposure: 1.18,
 };
-const SUN_DIR = new THREE.Vector3(-0.62, 0.5, 0.45).normalize();
+const SUN_DIR = new THREE.Vector3(-0.66, 0.38, 0.5).normalize(); // low sun: long shadows
 const MOON_DIR = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
 
 const _a = new THREE.Color(), _b = new THREE.Color();
@@ -117,7 +117,7 @@ export function addSky(scene) {
   let seed = 9;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const ball = new THREE.IcosahedronGeometry(1, 3);
-  const top = new THREE.Color(0xffffff), belly = new THREE.Color(0xb9b4e6), tmpC = new THREE.Color();
+  const top = new THREE.Color(0xf4f2ff), belly = new THREE.Color(0xb3aee2), tmpC = new THREE.Color();
   for (let c = 0; c < 9; c++) {
     const a = rnd() * Math.PI * 2, r = 125 + rnd() * 25, y = 38 + rnd() * 26;
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
@@ -157,7 +157,8 @@ export function setupAtmosphere(scene, renderer) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(DUSK.sun, DUSK.sunI);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 2;
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.03;
   const sc = sun.shadow.camera;
