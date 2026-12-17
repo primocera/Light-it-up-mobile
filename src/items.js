@@ -14,8 +14,8 @@ const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xff8a3b];
 
 export const ITEMS = [
   // String lights
-  { id: 'multi', desc: 'Classic rainbow bulbs.', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.42 } },
-  { id: 'warm', desc: 'Cosy golden glow.', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.42 } },
+  { id: 'multi', desc: 'Classic rainbow bulbs.', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.32 } },
+  { id: 'warm', desc: 'Cosy golden glow.', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.32 } },
   { id: 'fairy', desc: 'Tiny, dense twinkles.', kind: 'strand', name: 'Fairy Lights', icon: '✨', cost: 6, style: { colors: [0xfff0c0, 0xffe2a0], bulb: 0.055, spacing: 0.2 } },
   { id: 'c9', desc: 'Chunky old-school bulbs.', kind: 'strand', name: 'Big Bulbs', icon: '🔴', cost: 10, style: { colors: MULTI, bulb: 0.17, spacing: 0.62 } },
   { id: 'icicle', desc: 'Dangling frosty drops.', kind: 'strand', name: 'Icicle Lights', icon: '🧊', cost: 12, style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },

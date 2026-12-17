@@ -1,4 +1,4 @@
-const KEY = 'light-it-up-mobile:v3';
+const KEY = 'light-it-up-mobile:v4';
 
 const DEFAULTS = {
   coins: 5,
@@ -8,6 +8,7 @@ const DEFAULTS = {
   maxLevel: 0,
   rewarded: {},
   completed: {},
+  cheer: {},
   muted: false,
   fx: 'high',
   seenIntro: false,
