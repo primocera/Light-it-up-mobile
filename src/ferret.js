@@ -272,15 +272,14 @@ export class Ferret {
     this.landT = Math.min(1, (this.landT ?? 1) + dt / 0.3);
     const t = this.t;
     const step = Math.sin(phase);
-    // Waddle: a bouncy hop each step, like the PC game's ferret.
-    const bob = Math.abs(Math.sin(phase)) * 0.075 * moving;
+    const bob = Math.abs(Math.sin(phase)) * 0.035 * moving;
     const breathe = Math.sin(t * 2.1) * 0.012 * (1 - moving);
 
     // Throw: wind back, flick overhead toward the target, settle.
     this.throwT = Math.min(1, this.throwT + dt / 0.38);
     const k = this.throwT;
-    let armX = 0.3 - step * 0.6 * moving; // rest (paw a little forward) + big walk swing
-    let lean = -0.12 * moving;
+    let armX = 0.3 - step * 0.35 * moving; // rest (paw a little forward) + walk swing
+    let lean = -0.06 * moving;
     let hop = 0;
     if (k < 1) {
       if (k < 0.28) {
@@ -326,29 +325,22 @@ export class Ferret {
     }
     this.body.position.y = bob + hop;
     this.body.rotation.x = lean;
-    // Side-to-side wobble with a little squash on each footfall; idle sway too.
-    const foot = 1 - Math.abs(Math.sin(phase));
-    sy -= foot * 0.07 * moving;
-    sxz += foot * 0.04 * moving;
-    this.body.rotation.z = Math.sin(phase) * 0.17 * moving + Math.sin(t * 1.7) * 0.025 * (1 - moving);
-    this.body.position.x = Math.sin(phase) * 0.035 * moving;
-    this.body.rotation.y = Math.sin(phase) * 0.12 * moving;
+    this.body.rotation.z = Math.sin(phase) * 0.05 * moving;
     this.body.scale.set(sxz, sy, sxz);
     this.head.rotation.y = Math.sin(t * 0.6) * 0.12 * (1 - moving);
-    this.head.rotation.x = Math.sin(t * 1.3) * 0.03 + Math.abs(Math.sin(phase)) * 0.08 * moving;
-    this.head.rotation.z = -Math.sin(phase) * 0.14 * moving; // head counter-wobbles
+    this.head.rotation.x = Math.sin(t * 1.3) * 0.03;
 
     // Feet shuffle.
-    this.feet[0].position.z = -0.06 + step * 0.13 * moving;
-    this.feet[1].position.z = -0.06 - step * 0.13 * moving;
-    this.feet[0].position.y = 0.035 + Math.max(0, step) * 0.08 * moving;
-    this.feet[1].position.y = 0.035 + Math.max(0, -step) * 0.08 * moving;
+    this.feet[0].position.z = -0.06 + step * 0.09 * moving;
+    this.feet[1].position.z = -0.06 - step * 0.09 * moving;
+    this.feet[0].position.y = 0.035 + Math.max(0, step) * 0.05 * moving;
+    this.feet[1].position.y = 0.035 + Math.max(0, -step) * 0.05 * moving;
     if (air) {
       for (const f of this.feet) { f.position.y += 0.1 * tuck + 0.03; f.position.z += 0.05 * tuck; }
     }
 
     // Tail sway (streams out behind in a jump).
-    this.tail.rotation.y = Math.sin(t * 2.2 + phase) * (0.25 + 0.3 * moving) + Math.sin(phase) * 0.45 * moving;
+    this.tail.rotation.y = Math.sin(t * 2.2 + phase) * (0.25 + 0.3 * moving);
     this.tail.rotation.x = -0.1 + Math.sin(t * 1.4) * 0.06 + (air ? THREE.MathUtils.clamp(vy * 0.06, -0.5, 0.5) : 0);
 
     // Coil swings a little as you walk.

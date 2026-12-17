@@ -216,7 +216,7 @@ export class Player {
 
     const spd = Math.hypot(this.vel.x, this.vel.z) / this.speed;
     this.moving += (Math.min(1, spd) - this.moving) * Math.min(1, dt * 8);
-    this.bobPhase += dt * 12.5 * this.moving;
+    this.bobPhase += dt * 11 * this.moving;
     this._apply(dt);
   }
 
