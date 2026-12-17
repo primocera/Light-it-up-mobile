@@ -215,7 +215,7 @@ i.coin {
   box-shadow: 0 0 24px rgba(255, 170, 70, 0.55), 0 6px 18px rgba(0, 0, 0, 0.4);
 }
 
-.bottom { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.bottom { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .holding {
   align-self: center;
   font-size: 13px;
@@ -238,6 +238,7 @@ i.coin {
   scrollbar-width: none;
   scroll-snap-type: x proximity;
   height: var(--hotbar-h);
+  max-width: 100%;
 }
 .hotbar::-webkit-scrollbar { display: none; }
 .hotbar-sep { flex: 0 0 1px; background: var(--line); margin: 6px 2px; }
@@ -343,10 +344,28 @@ i.coin {
   .right-actions { bottom: calc(var(--hotbar-h) + 26px + var(--safe-b)); }
   .joy-hint { bottom: calc(var(--hotbar-h) + 30px + var(--safe-b)); width: 90px; height: 90px; }
   .deco-panel { bottom: calc(var(--hotbar-h) + 20px + var(--safe-b)); }
-  #toast { top: calc(64px + var(--safe-t)); }
+  #toast { top: calc(58px + var(--safe-t)); }
+  #hud { padding-top: calc(6px + var(--safe-t)); padding-bottom: calc(6px + var(--safe-b)); }
+  .chip { min-height: 40px; padding: 8px 12px; }
+  .chip.icon { width: 40px; }
+  #lvl-name { font-size: 14px; }
+  .meter { height: 14px; margin-top: 3px; }
+  #glow-text { line-height: 12px; }
+  .holding { display: none; }
+  .hotbar { max-width: 60vw; }
+  .right-actions { bottom: calc(18px + var(--safe-b)); }
+  .joy-hint { bottom: calc(28px + var(--safe-b)); }
+  .shop-btn { bottom: calc(var(--hotbar-h) + 22px + var(--safe-b)); }
+  .card { max-height: 92dvh; padding: 16px 16px 14px; width: min(100%, 520px); }
+  .card .quote, .card .hint { display: none; }
+  .card:has(.shop-list) { width: min(100%, 760px); }
+  .shop-list { grid-template-columns: 1fr 1fr; }
+  .shop-card { grid-template-columns: 80px 1fr auto; padding: 6px 8px 6px 6px; }
+  .shop-card .preview svg { width: 80px; }
+  .shop-card .desc { display: none; }
 }
 @media (min-width: 900px) {
-  .hotbar { max-width: 900px; align-self: center; width: 100%; }
+  .hotbar { max-width: 900px; }
 }
 
 /* Merchant */
@@ -365,12 +384,47 @@ i.coin {
   box-shadow: 0 0 22px rgba(255, 170, 70, 0.6);
   animation: pulse 1.4s ease-in-out infinite;
 }
+.shop-btn:active { transform: translateX(-50%) scale(0.94); }
 .shop-btn[hidden] { display: none; }
 @keyframes pulse { 50% { box-shadow: 0 0 34px rgba(255, 190, 90, 0.95); } }
-.shop-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.shop-item .ico { font-size: 24px; width: 40px; text-align: center; }
-.shop-item .info { flex: 1; min-width: 0; }
-.shop-item .name { font-weight: 700; }
-.shop-item .dots { display: flex; gap: 4px; margin-top: 4px; }
-.shop-item .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; box-shadow: 0 0 6px currentColor; }
-.shop-item button { min-width: 86px; }
+.shop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shop-head h2 { margin: 0; flex: 1; }
+.x-btn { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 18px; flex: none; }
+.purse {
+  font-weight: 800; color: var(--warm);
+  padding: 6px 12px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line);
+}
+.card .quote { color: var(--muted); font-style: italic; font-size: 14px; }
+.card .hint { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 12px; }
+.tabs { display: flex; gap: 6px; margin: 12px 0 6px; padding: 4px; border-radius: 14px; background: rgba(0, 0, 0, 0.3); }
+.tab { flex: 1; border: none; background: transparent; border-radius: 10px; padding: 9px 6px; font-weight: 700; font-size: 14px; color: var(--muted); backdrop-filter: none; }
+.tab.on { background: rgba(255, 190, 90, 0.2); color: var(--warm); }
+.shop-list { display: grid; gap: 8px; }
+.shop-card {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+.shop-card.holding { border-color: var(--warm); background: rgba(255, 190, 90, 0.1); }
+.shop-card.just-bought { animation: bought 0.9s ease; }
+@keyframes bought { 0% { box-shadow: 0 0 0 0 rgba(255, 200, 90, 0.9); transform: scale(1.03); } 100% { box-shadow: 0 0 0 14px rgba(255, 200, 90, 0); transform: none; } }
+.shop-card .preview { display: grid; place-items: center; height: 46px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); overflow: hidden; }
+.shop-card .preview svg { width: 96px; height: auto; }
+.shop-card .preview .ico { font-size: 26px; }
+.shop-card .name { font-weight: 800; font-size: 15px; }
+.shop-card .desc { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.shop-card .act { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.shop-card .act .btn { min-width: 78px; min-height: 40px; padding: 8px 12px; }
+.shop-card .need { font-size: 10.5px; color: var(--muted); }
+.tag { font-size: 12px; font-weight: 800; padding: 6px 10px; border-radius: 999px; }
+.tag.on { color: var(--warm); background: rgba(255, 190, 90, 0.14); }
+@media (max-width: 360px) {
+  .shop-card { grid-template-columns: 72px 1fr auto; }
+  .shop-card .preview svg { width: 72px; }
+}

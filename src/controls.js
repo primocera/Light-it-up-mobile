@@ -37,9 +37,12 @@ export class TouchControls {
     if (!this.enabled) return;
     try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     const touch = e.pointerType !== 'mouse';
-    if (touch && this.joyId === null && e.clientX < window.innerWidth * 0.45) {
+    // Joystick zone: lower-left of the screen. The top-left stays free so you can
+    // still tap roof edges there; a quick tap inside the zone also counts as a toss.
+    const inJoyZone = e.clientX < window.innerWidth * 0.45 && e.clientY > window.innerHeight * 0.4;
+    if (touch && this.joyId === null && inJoyZone) {
       this.joyId = e.pointerId;
-      this.roles.set(e.pointerId, { type: 'joy', cx: e.clientX, cy: e.clientY });
+      this.roles.set(e.pointerId, { type: 'joy', cx: e.clientX, cy: e.clientY, t: performance.now(), tap: true });
       this.joyEl.style.left = `${e.clientX}px`;
       this.joyEl.style.top = `${e.clientY}px`;
       this.joyEl.classList.add('active');
@@ -57,6 +60,7 @@ export class TouchControls {
     if (r.type === 'joy') {
       let dx = e.clientX - r.cx, dy = e.clientY - r.cy;
       const len = Math.hypot(dx, dy);
+      if (len > 10) r.tap = false;
       if (len > JOY_MAX) { dx *= JOY_MAX / len; dy *= JOY_MAX / len; }
       this.knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
       this.move.set(dx / JOY_MAX, -dy / JOY_MAX);
@@ -77,6 +81,7 @@ export class TouchControls {
       this.joyId = null;
       this.move.set(0, 0);
       this.joyEl.classList.remove('active');
+      if (real && r.tap && performance.now() - r.t < 300) this.onTap(e.clientX, e.clientY);
       return;
     }
     if (real && r.tap && performance.now() - r.t < 400) this.onTap(e.clientX, e.clientY);

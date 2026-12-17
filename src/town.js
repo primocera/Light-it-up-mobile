@@ -276,7 +276,7 @@ function buildBigTree(def, ctx) {
   const segments = [];
   for (let i = 0; i < N; i++) segments.push([pts[i], pts[i + 1]]);
 
-  const lm = new Landmark({ name: 'Town Tree', segments, threshold: 0.5, snapRadius: 0.75, reward: 10 });
+  const lm = new Landmark({ name: def.name ?? 'Town Tree', segments, threshold: 0.5, snapRadius: 0.75, reward: 10 });
 
   const glow = groundGlow(0xffd27a, R * 5, 0);
   g.add(glow);
@@ -339,10 +339,12 @@ function buildMerchant([x, z, rot], ctx, mats) {
   const dark = new THREE.MeshLambertMaterial({ color: 0x4a3122 });
   const red = new THREE.MeshLambertMaterial({ color: 0xc8323f });
   const cream = new THREE.MeshLambertMaterial({ color: 0xf4ead2 });
+  const meshes = [];
   const add = (geo, mat, px, py, pz, surface = true) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(px, py, pz);
     g.add(m);
+    meshes.push(m);
     if (surface) ctx.surfaces.push(m);
     return m;
   };
@@ -380,6 +382,7 @@ function buildMerchant([x, z, rot], ctx, mats) {
   g.updateMatrixWorld(true);
   const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
   return {
+    meshes, // tapping any of these opens the shop
     pos: W(0, 0, 1.6), // where the customer stands
     sign: W(0, 3.2, 0.5),
     awning: [W(-1.55, 2.62, 0.95), W(1.55, 2.62, 0.95)],

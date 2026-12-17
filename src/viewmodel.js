@@ -80,8 +80,11 @@ export class ViewModel {
     // Keep the held item in the lower-right corner whatever the screen shape.
     const cam = player.camera;
     const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
-    const rx = -REST.z * tanV * cam.aspect * 0.62;
-    const ry = REST.z * tanV * 0.55;
+    // Portrait: tuck it between the joystick and the TOSS button so it isn't hidden.
+    const portrait = cam.aspect < 1;
+    const rx = -REST.z * tanV * cam.aspect * (portrait ? 0.22 : 0.62);
+    const ry = REST.z * tanV * (portrait ? 0.6 : 0.55);
+    this.root.scale.setScalar(portrait ? 0.75 : 1);
     this.root.position.set(
       rx + Math.cos(player.bobPhase * 0.5) * 0.012 * bob,
       ry + Math.abs(Math.sin(player.bobPhase * 0.5)) * 0.015 * bob + Math.sin(t * 1.6) * 0.004 + k * 0.05,

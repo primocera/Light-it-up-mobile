@@ -14,22 +14,22 @@ const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xff8a3b];
 
 export const ITEMS = [
   // String lights
-  { id: 'multi', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.42 } },
-  { id: 'warm', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.42 } },
-  { id: 'fairy', kind: 'strand', name: 'Fairy Lights', icon: '✨', cost: 6, style: { colors: [0xfff0c0, 0xffe2a0], bulb: 0.055, spacing: 0.2 } },
-  { id: 'c9', kind: 'strand', name: 'Big Bulbs', icon: '🔴', cost: 10, style: { colors: MULTI, bulb: 0.17, spacing: 0.62 } },
-  { id: 'icicle', kind: 'strand', name: 'Icicle Lights', icon: '🧊', cost: 12, style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
-  { id: 'candy', kind: 'strand', name: 'Candy Stripe', icon: '🍬', cost: 14, style: { colors: [0xff2a4a, 0xffffff], bulb: 0.1, spacing: 0.36 } },
-  { id: 'garland', kind: 'strand', name: 'Pine Garland', icon: '🌲', cost: 18, style: { colors: WARM, bulb: 0.075, spacing: 0.5, garland: true } },
-  { id: 'aurora', kind: 'strand', name: 'Aurora', icon: '🌌', cost: 25, style: { colors: [0x6bffb8, 0x6bd5ff, 0xb36bff, 0xff6bd5], bulb: 0.1, spacing: 0.4 } },
+  { id: 'multi', desc: 'Classic rainbow bulbs.', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.42 } },
+  { id: 'warm', desc: 'Cosy golden glow.', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.42 } },
+  { id: 'fairy', desc: 'Tiny, dense twinkles.', kind: 'strand', name: 'Fairy Lights', icon: '✨', cost: 6, style: { colors: [0xfff0c0, 0xffe2a0], bulb: 0.055, spacing: 0.2 } },
+  { id: 'c9', desc: 'Chunky old-school bulbs.', kind: 'strand', name: 'Big Bulbs', icon: '🔴', cost: 10, style: { colors: MULTI, bulb: 0.17, spacing: 0.62 } },
+  { id: 'icicle', desc: 'Dangling frosty drops.', kind: 'strand', name: 'Icicle Lights', icon: '🧊', cost: 12, style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
+  { id: 'candy', desc: 'Red and white stripes.', kind: 'strand', name: 'Candy Stripe', icon: '🍬', cost: 14, style: { colors: [0xff2a4a, 0xffffff], bulb: 0.1, spacing: 0.36 } },
+  { id: 'garland', desc: 'Lit evergreen rope.', kind: 'strand', name: 'Pine Garland', icon: '🌲', cost: 18, style: { colors: WARM, bulb: 0.075, spacing: 0.5, garland: true } },
+  { id: 'aurora', desc: 'Northern-lights pastels.', kind: 'strand', name: 'Aurora', icon: '🌌', cost: 25, style: { colors: [0x6bffb8, 0x6bd5ff, 0xb36bff, 0xff6bd5], bulb: 0.1, spacing: 0.4 } },
   // Decorations
-  { id: 'wreath', kind: 'item', name: 'Wreath', icon: '🌿', cost: 4, mount: 'wall', glow: true, radius: 0.8 },
-  { id: 'bow', kind: 'item', name: 'Ribbon Bow', icon: '🎀', cost: 5, mount: 'wall' },
-  { id: 'ornament', kind: 'item', name: 'Glow Ornament', icon: '🔮', cost: 6, mount: 'wall', glow: true, radius: 0.8 },
-  { id: 'star', kind: 'item', name: 'Gold Star', icon: '⭐', cost: 12, mount: 'wall', glow: true, radius: 1.0 },
-  { id: 'candycane', kind: 'item', name: 'Candy Cane', icon: '🍭', cost: 6, mount: 'stand', glow: true, radius: 0.9 },
-  { id: 'gift', kind: 'item', name: 'Gift Box', icon: '🎁', cost: 5, mount: 'stand' },
-  { id: 'snowman', kind: 'item', name: 'Snowman', icon: '⛄', cost: 15, mount: 'stand', glow: true, radius: 1.2 },
+  { id: 'wreath', desc: 'Glowing door wreath.', kind: 'item', name: 'Wreath', icon: '🌿', cost: 4, mount: 'wall', glow: true, radius: 0.8 },
+  { id: 'bow', desc: 'A big red bow.', kind: 'item', name: 'Ribbon Bow', icon: '🎀', cost: 5, mount: 'wall' },
+  { id: 'ornament', desc: 'Glowing bauble.', kind: 'item', name: 'Glow Ornament', icon: '🔮', cost: 6, mount: 'wall', glow: true, radius: 0.8 },
+  { id: 'star', desc: 'Shining roof-top star.', kind: 'item', name: 'Gold Star', icon: '⭐', cost: 12, mount: 'wall', glow: true, radius: 1.0 },
+  { id: 'candycane', desc: 'Lit candy cane for the snow.', kind: 'item', name: 'Candy Cane', icon: '🍭', cost: 6, mount: 'stand', glow: true, radius: 0.9 },
+  { id: 'gift', desc: 'A wrapped present.', kind: 'item', name: 'Gift Box', icon: '🎁', cost: 5, mount: 'stand' },
+  { id: 'snowman', desc: 'Friendly glowing snowman.', kind: 'item', name: 'Snowman', icon: '⛄', cost: 15, mount: 'stand', glow: true, radius: 1.2 },
 ];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));

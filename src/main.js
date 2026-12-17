@@ -15,7 +15,7 @@ import { Player } from './player.js';
 import { TouchControls } from './controls.js';
 import { ViewModel } from './viewmodel.js';
 import { Hud } from './hud.js';
-import { sfx, unlockAudio, setMuted } from './audio.js';
+import { sfx, unlockAudio, setMuted, footstep } from './audio.js';
 import { loadSave, writeSave, resetSave } from './save.js';
 import { disposeObject, clamp, glowTexture, hdr } from './util.js';
 
@@ -257,45 +257,91 @@ function pickItem(id) {
 const shopBtn = document.getElementById('btn-shop');
 let nearMerchant = false;
 
+let shopTab = 'strand';
+
 function openMerchant() {
-  const row = (it) => {
+  sfx.open();
+  const card = (it) => {
     const owned = save.unlocked.includes(it.id);
-    const dots = it.style
-      ? `<div class="dots">${it.style.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>`
-      : '';
-    const right = owned
-      ? `<button class="btn" data-use="${it.id}">${save.selected === it.id ? 'Holding' : 'Use'}</button>`
-      : `<button class="btn primary" data-buy="${it.id}" ${save.coins < it.cost ? 'disabled' : ''}><i class="coin"></i> ${it.cost}</button>`;
-    return `<div class="shop-item"><div class="ico">${it.icon}</div><div class="info"><div class="name">${it.name}</div>${dots}</div>${right}</div>`;
+    const holding = save.selected === it.id;
+    const short = it.cost - save.coins;
+    const preview = it.style ? strandPreview(it.style) : `<div class="ico">${it.icon}</div>`;
+    let action;
+    if (holding) action = '<span class="tag on">In hand</span>';
+    else if (owned) action = `<button class="btn" data-use="${it.id}">Use</button>`;
+    else if (short > 0) action = `<button class="btn" disabled><i class="coin"></i> ${it.cost}</button><span class="need">need ${short} more</span>`;
+    else action = `<button class="btn primary" data-buy="${it.id}"><i class="coin"></i> ${it.cost}</button>`;
+    return `<div class="shop-card${holding ? ' holding' : ''}${owned ? ' owned' : ''}" data-id="${it.id}">
+      <div class="preview">${preview}</div>
+      <div class="info"><div class="name">${it.name}</div><div class="desc">${it.desc ?? ''}</div></div>
+      <div class="act">${action}</div></div>`;
   };
+  const list = ITEMS.filter((i) => i.kind === shopTab);
   hud.modal(
-    `<h2>🛒 Light Merchant</h2>
-     <p>"Evening! Need more sparkle for the festival?" You have <i class="coin"></i> <b>${save.coins}</b>.</p>
-     <h3>String lights</h3>${ITEMS.filter((i) => i.kind === 'strand').map(row).join('')}
-     <h3>Decorations</h3>${ITEMS.filter((i) => i.kind === 'item').map(row).join('')}`,
+    `<div class="shop-head"><h2>Light Merchant</h2><span class="purse"><i class="coin"></i> ${save.coins}</span><button class="x-btn" data-close aria-label="Close">✕</button></div>
+     <p class="quote">"Evening! Fresh strands, just in for the festival."</p>
+     <div class="tabs">
+       <button class="tab${shopTab === 'strand' ? ' on' : ''}" data-tab="strand">String lights</button>
+       <button class="tab${shopTab === 'item' ? ' on' : ''}" data-tab="item">Decorations</button>
+     </div>
+     <div class="shop-list">${list.map(card).join('')}</div>
+     <p class="hint">Light houses and grab floating coins to earn more.</p>`,
     [{ label: 'Bye!', onClick: () => hud.closeModal() }],
   );
-  const card = hud.el.card;
-  card.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+  const el = hud.el.card;
+  el.querySelector('[data-close]').addEventListener('click', () => hud.closeModal());
+  el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+    shopTab = b.dataset.tab;
+    openMerchant();
+  }));
+  el.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
     const def = ITEM_BY_ID[b.dataset.buy];
     if (save.coins < def.cost) { sfx.denied(); return; }
     save.coins -= def.cost;
     save.unlocked.push(def.id);
     hud.setCoins(save.coins, true);
-    sfx.lit();
+    sfx.buy();
     equip(def.id, false);
+    const scroll = el.scrollTop;
     openMerchant();
+    el.scrollTop = scroll;
+    el.querySelector(`[data-id="${def.id}"]`)?.classList.add('just-bought');
+    hud.toast(`${def.name} bought! It's in your hand.`, 1800);
   }));
-  card.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => {
+  el.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => {
     equip(b.dataset.use, false);
+    const scroll = el.scrollTop;
     openMerchant();
+    el.scrollTop = scroll;
   }));
+}
+
+/** Little SVG of a sagging strand in the light's real colours, bulb size and spacing. */
+function strandPreview(style) {
+  const W = 120, H = 46, sag = 16;
+  const y = (x) => 8 + sag * 4 * (x / W) * (1 - x / W);
+  const n = Math.max(3, Math.round(W / (style.spacing * 70)));
+  const r = Math.max(2.2, style.bulb * 42);
+  const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
+  let bulbs = '';
+  for (let i = 0; i < n; i++) {
+    const x = ((i + 0.5) / n) * W;
+    const c = hex(style.colors[i % style.colors.length]);
+    bulbs += `<circle cx="${x.toFixed(1)}" cy="${(y(x) + r * 0.6).toFixed(1)}" r="${r.toFixed(1)}" fill="${c}" filter="url(#gl)"/>`;
+    if (style.icicle) {
+      for (let k = 1; k <= 1 + (i % 3); k++) bulbs += `<circle cx="${x.toFixed(1)}" cy="${(y(x) + r * 0.6 + k * 6).toFixed(1)}" r="${(r * 0.8).toFixed(1)}" fill="${c}" filter="url(#gl)"/>`;
+    }
+  }
+  const path = `M0 8 Q${W / 2} ${8 + sag * 2} ${W} 8`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">
+    <defs><filter id="gl" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    <path d="${path}" fill="none" stroke="${style.garland ? '#2d6b40' : '#11150f'}" stroke-width="${style.garland ? 6 : 1.5}"/>${bulbs}</svg>`;
 }
 shopBtn.addEventListener('click', openMerchant);
 
 function updateMerchantProximity() {
   const m = level?.merchant;
-  const near = !!m && Math.hypot(player.pos.x - m.pos.x, player.pos.z - m.pos.z) < 3.2;
+  const near = !!m && Math.hypot(player.pos.x - m.pos.x, player.pos.z - m.pos.z) < 4.5;
   if (near !== nearMerchant) {
     nearMerchant = near;
     shopBtn.hidden = !near;
@@ -329,6 +375,12 @@ function handleTap(x, y) {
     return;
   }
 
+  const hit = raycaster.intersectObjects(level.surfaces, false)[0];
+  if (hit && level.merchant?.meshes.includes(hit.object) && hit.distance < 10) {
+    openMerchant();
+    return;
+  }
+
   const def = selected();
   if (def.kind === 'item') {
     const it = placer.hitTest(raycaster);
@@ -339,7 +391,6 @@ function handleTap(x, y) {
     }
   }
 
-  const hit = raycaster.intersectObjects(level.surfaces, false)[0];
   if (!hit) return;
   if (hit.distance > MAX_REACH) {
     sfx.denied();
@@ -622,7 +673,9 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
+  const stepBefore = Math.floor(player.bobPhase / Math.PI);
   player.update(dt, hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector());
+  if (Math.floor(player.bobPhase / Math.PI) !== stepBefore && player.moving > 0.3) footstep();
   viewModel.update(dt, elapsed, player);
   updateProjectiles(dt);
   strands.update(dt);
@@ -662,6 +715,8 @@ equip(save.selected, false);
 loadLevel(clamp(save.level, 0, Math.min(save.maxLevel, LEVELS.length - 1)));
 if (!save.seenIntro) showIntro();
 renderer.setAnimationLoop(frame);
+
+if (import.meta.env.DEV) window.__game = { player, strands, get level() { return level; }, save: () => save };
 
 // Dev-only smoke test: /?autotest walks up and strings lights + candles on house 1.
 if (import.meta.env.DEV && location.search.includes('autotest')) {
