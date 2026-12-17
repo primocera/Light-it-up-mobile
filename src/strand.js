@@ -124,6 +124,7 @@ export class StrandSystem {
     this.anchor = null;
     this.style = null;
     this.colorCursor = 0;
+    this.tension = 0.5; // 0 = loose, deep scallops; 1 = pulled tight (scroll wheel)
     this.onArrive = null; // (section) → void
     this.onSettle = null;
 
@@ -216,14 +217,52 @@ export class StrandSystem {
     const sec = this.tail;
     this.tail = null;
     const rope = sec.rope;
-    const vertical = Math.abs(target.y - a.y) / span;
-    const sag = Math.min(0.045 * span, 0.3) * (1 - 0.75 * vertical) * (style.garland ? 1.4 : 1);
-    const slack = Math.max(0.004, (sag * sag) / (0.375 * span));
-    rope.rest = (span + slack) / rope.n;
+    rope.rest = this._spanLength(a, target, style) / rope.n;
     rope.pin[rope.n] = 1;
     sec.a = a.clone();
     this.flying = { sec, from, to: target.clone(), t: 0, dur, arc, mode: 'chain' };
     return 'chain';
+  }
+
+  /** Rope length for a hook-to-hook span at the current tension. */
+  _spanLength(a, b, style) {
+    const span = a.distanceTo(b);
+    const vertical = Math.abs(b.y - a.y) / span;
+    const sagMul = 0.08 + 1.9 * (1 - this.tension);
+    const sag = Math.min(0.045 * span, 0.3) * sagMul * (1 - 0.75 * vertical) * (style.garland ? 1.4 : 1);
+    return span + Math.max(0.002, (sag * sag) / (0.375 * span));
+  }
+
+  /**
+   * Scroll wheel: pull the rope tighter (+) or let it out (-). Re-tensions the
+   * span you just hung and the live rope in your paws. Returns the new tension.
+   */
+  adjustTension(delta) {
+    this.tension = THREE.MathUtils.clamp(this.tension + delta, 0, 1);
+    const last = this.placed.at(-1);
+    if (last && this.anchor && last.b && last.b.distanceToSquared(this.anchor) < 1e-6) {
+      last.rope.rest = this._spanLength(last.a, last.b, last.style) / last.rope.n;
+      last.settled = false;
+      last.still = 0;
+      last.born = this.time;
+      this._setCover(last);
+    }
+    return this.tension;
+  }
+
+  /** Where the bulbs of a hung span will rest (straight span with its scallop). */
+  _setCover(sec) {
+    const n = this._bulbsFor(sec.rope.length(), sec.style);
+    const span = sec.a.distanceTo(sec.b);
+    const sag = Math.sqrt(Math.max(0, sec.rope.length() - span) * 0.375 * span);
+    sec.cover.length = 0;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const p = new THREE.Vector3().lerpVectors(sec.a, sec.b, t);
+      p.y -= sag * 4 * t * (1 - t);
+      sec.cover.push(p);
+    }
+    return n;
   }
 
   endChain() {
@@ -340,16 +379,7 @@ export class StrandSystem {
     sec.settled = false;
     sec.still = 0;
     sec.born = this.time;
-    // Coverage uses where the bulbs will rest (straight span with its scallop).
-    const n = this._bulbsFor(sec.rope.length(), sec.style);
-    const span = sec.a.distanceTo(sec.b);
-    const sag = Math.sqrt(Math.max(0, sec.rope.length() - span) * 0.375 * span);
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      const p = new THREE.Vector3().lerpVectors(sec.a, sec.b, t);
-      p.y -= sag * 4 * t * (1 - t);
-      sec.cover.push(p);
-    }
+    const n = this._setCover(sec);
     this.colorCursor += n;
     this.placed.push(sec);
     this.anchor = to.clone();
@@ -378,7 +408,7 @@ export class StrandSystem {
       } else {
         r.pos[r.n].copy(hand);
         r.prev[r.n].copy(hand);
-        const want = Math.max(dist * 1.08, 0.6) / r.n;
+        const want = Math.max(dist * (1.004 + 0.16 * (1 - this.tension)), 0.6) / r.n;
         r.rest += (want - r.rest) * Math.min(1, dt * 10);
       }
     }

@@ -248,6 +248,12 @@ export class Ferret {
 
   playThrow() { this.throwT = 0; }
 
+  /** Crouch-and-spring at take-off. */
+  playJump() { this.jumpT = 0; }
+
+  /** Squash on landing; k 0..1 = how hard. */
+  playLand(k) { this.landT = 0; this.landK = 0.4 + 0.6 * k; }
+
   /** World position of the right paw (where the live strand leaves). */
   handWorld(out) {
     return this.armR.paw.getWorldPosition(out);
@@ -258,8 +264,10 @@ export class Ferret {
    * @param {number} moving 0..1
    * @param {number} phase walk phase (radians)
    */
-  update(dt, moving, phase) {
+  update(dt, moving, phase, vy = 0) {
     this.t += dt;
+    this.jumpT = Math.min(1, (this.jumpT ?? 1) + dt / 0.25);
+    this.landT = Math.min(1, (this.landT ?? 1) + dt / 0.3);
     const t = this.t;
     const step = Math.sin(phase);
     const bob = Math.abs(Math.sin(phase)) * 0.035 * moving;
@@ -291,10 +299,32 @@ export class Ferret {
     this.armR.pivot.rotation.x = armX;
     this.armL.pivot.rotation.x = -0.1 + step * 0.3 * moving;
 
+    // Jump: stretch on the way up, tuck at the top, squash on landing.
+    let sy = 1 + breathe, sxz = 1 - breathe * 0.5, armUp = 0, tuck = 0;
+    const air = vy !== 0;
+    if (air) {
+      const up = THREE.MathUtils.clamp(vy / 7.6, -1, 1);
+      sy += 0.12 * Math.max(0, up) - 0.04 * Math.max(0, -up);
+      sxz -= 0.06 * Math.max(0, up);
+      armUp = 1.2 + 0.8 * Math.max(0, up); // arms fling up as it springs
+      tuck = 1 - Math.abs(up); // knees up near the apex
+      lean += 0.18 * Math.max(0, -up) - 0.1 * Math.max(0, up);
+      // Kick-off squash for the first instant.
+      if (this.jumpT < 1) { const u = this.jumpT; sy -= 0.18 * (1 - u) * (1 - u); }
+    }
+    if (this.landT < 1) {
+      const u = this.landT, sq = Math.sin(u * Math.PI) * 0.2 * this.landK * (1 - u * 0.5);
+      sy -= sq;
+      sxz += sq * 0.6;
+    }
+    if (armUp && k >= 1) {
+      this.armR.pivot.rotation.x = armUp;
+      this.armL.pivot.rotation.x = armUp * 0.9;
+    }
     this.body.position.y = bob + hop;
     this.body.rotation.x = lean;
     this.body.rotation.z = Math.sin(phase) * 0.05 * moving;
-    this.body.scale.set(1 - breathe * 0.5, 1 + breathe, 1 - breathe * 0.5);
+    this.body.scale.set(sxz, sy, sxz);
     this.head.rotation.y = Math.sin(t * 0.6) * 0.12 * (1 - moving);
     this.head.rotation.x = Math.sin(t * 1.3) * 0.03;
 
@@ -303,10 +333,13 @@ export class Ferret {
     this.feet[1].position.z = -0.06 - step * 0.09 * moving;
     this.feet[0].position.y = 0.035 + Math.max(0, step) * 0.05 * moving;
     this.feet[1].position.y = 0.035 + Math.max(0, -step) * 0.05 * moving;
+    if (air) {
+      for (const f of this.feet) { f.position.y += 0.1 * tuck + 0.03; f.position.z += 0.05 * tuck; }
+    }
 
-    // Tail sway.
+    // Tail sway (streams out behind in a jump).
     this.tail.rotation.y = Math.sin(t * 2.2 + phase) * (0.25 + 0.3 * moving);
-    this.tail.rotation.x = -0.1 + Math.sin(t * 1.4) * 0.06;
+    this.tail.rotation.x = -0.1 + Math.sin(t * 1.4) * 0.06 + (air ? THREE.MathUtils.clamp(vy * 0.06, -0.5, 0.5) : 0);
 
     // Coil swings a little as you walk.
     this.coil.rotation.x = Math.sin(phase) * 0.12 * moving;

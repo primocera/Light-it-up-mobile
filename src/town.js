@@ -13,8 +13,11 @@ const _line = new THREE.Line3();
 const _p = new THREE.Vector3();
 
 export class Landmark {
-  constructor({ name, segments, threshold = 0.55, snapRadius = 0.6, reward = 5 }) {
+  constructor({ name, segments, threshold = 0.55, snapRadius = 0.6, reward = 5, kind = 'house', weight = 1 }) {
     this.name = name;
+    this.kind = kind; // 'house' | 'tree' | 'lamp' | 'car'
+    this.weight = weight; // share of the town's cheer
+    this.onChange = null; // (lit) → void, for lamps/cars switching on
     this.segments = segments;
     this.threshold = threshold;
     this.snapRadius = snapRadius;
@@ -64,6 +67,7 @@ export class Landmark {
     const changed = this._mark(points, radius);
     if (!this.lit && this.coverage >= this.threshold) {
       this.lit = true;
+      this.onChange?.(true);
       return 'lit';
     }
     return changed ? 'progress' : null;
@@ -73,7 +77,9 @@ export class Landmark {
   recompute(sets) {
     this.covered.fill(0);
     for (const [pts, r] of sets) this._mark(pts, r);
+    const was = this.lit;
     this.lit = this.coverage >= this.threshold;
+    if (was !== this.lit) this.onChange?.(this.lit);
   }
 
   tick() {}
@@ -540,7 +546,7 @@ function buildBigTree(def, ctx) {
   const segments = [];
   for (let i = 0; i < N; i++) segments.push([pts[i], pts[i + 1]]);
 
-  const lm = new Landmark({ name: def.name ?? 'Town Tree', segments, threshold: 0.5, snapRadius: 0.75, reward: 10 });
+  const lm = new Landmark({ name: def.name ?? 'Town Tree', segments, threshold: 0.5, snapRadius: 0.75, reward: 10, kind: 'tree' });
 
   const glow = groundGlow(0xffd27a, R * 5, 0);
   g.add(glow);
@@ -580,24 +586,117 @@ function bareTree(x, z, s, ctx) {
   ctx.colliders.push({ type: 'circle', x, z, r: 0.3 * s });
 }
 
-function lampPost(x, z, ctx) {
-  // Old iron street lamp: unlit, like everything else at the start.
+function lampPost(x, z, ctx, i) {
+  // Old iron street lamp: dark until you wrap it in lights.
   const { mats } = ctx;
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 2.8, 8), mats.metal);
   pole.position.y = 1.4;
-  const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.42, 6), mats.glassOff);
+  const glass = new THREE.MeshLambertMaterial({ color: 0x3a4050, emissive: 0xffc27a, emissiveIntensity: 0 });
+  const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.42, 6), glass);
   cage.position.y = 3.0;
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.24, 6), mats.metal);
   hat.position.y = 3.33;
   const snowCap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.12, 6), mats.roofSnow);
   snowCap.position.y = 3.43;
-  g.add(pole, cage, hat, snowCap);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.25, 8), mats.metal);
+  base.position.y = 0.12;
+  g.add(pole, cage, hat, snowCap, base);
   g.traverse((o) => { o.castShadow = true; });
+  const glow = groundGlow(0xffc27a, 5, 0);
+  glow.position.set(x, 0.03, z);
+  ctx.root.add(g, glow);
+  ctx.surfaces.push(pole, hat, cage, base);
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.18 });
+
+  // Targets: up the pole, then round the lantern.
+  const V = (px, py, pz) => new THREE.Vector3(x + px, py, z + pz);
+  const segments = [[V(0, 0.35, 0), V(0, 2.72, 0)]];
+  for (let k = 0; k < 6; k++) {
+    const a0 = (k / 6) * Math.PI * 2, a1 = ((k + 1) / 6) * Math.PI * 2;
+    segments.push([V(Math.cos(a0) * 0.24, 3.0, Math.sin(a0) * 0.24), V(Math.cos(a1) * 0.24, 3.0, Math.sin(a1) * 0.24)]);
+  }
+  const lm = new Landmark({ name: `Lamp Post ${i + 1}`, segments, threshold: 0.45, snapRadius: 0.5, reward: 2, kind: 'lamp', weight: 0.25 });
+  let k = 0;
+  ctx.animators.push((dt, t) => {
+    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
+    glass.emissiveIntensity = k * (2.2 + 0.1 * Math.sin(t * 5 + x));
+    glow.material.opacity = k * 0.5;
+  });
+  return lm;
+}
+
+const CAR_COLORS = [0xb8433a, 0x3f8f8a, 0xd8c8a0, 0x4a6aa8, 0x5d8a4a, 0x8a4a7a];
+const CAR_NAMES = ['Red Car', 'Teal Car', 'Cream Car', 'Blue Car', 'Green Car', 'Plum Car'];
+
+/** Parked vintage car: decorate its roof and body line; hop on the hood and roof. */
+function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
+  const { mats } = ctx;
+  const paint = new THREE.MeshLambertMaterial({ color: CAR_COLORS[ci % CAR_COLORS.length] });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x1f2230 });
+  const chrome = new THREE.MeshLambertMaterial({ color: 0xb9bccc });
+  const lamp = new THREE.MeshLambertMaterial({ color: 0xd8d4c0, emissive: 0xfff0c0, emissiveIntensity: 0 });
+  const tail = new THREE.MeshLambertMaterial({ color: 0x6a2020, emissive: 0xff3030, emissiveIntensity: 0 });
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  const parts = [];
+  const box = (w, h, d, mat, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    m.castShadow = true;
+    g.add(m);
+    parts.push(m);
+    return m;
+  };
+  // Body (long axis = local X), rounded-ish with fenders.
+  const body = box(3.7, 0.55, 1.7, paint, 0, 0.58, 0);
+  const fenders = [-1.15, 1.15].map((fx) => box(0.95, 0.4, 1.78, paint, fx, 0.5, 0));
+  const cabin = box(2.0, 0.6, 1.5, paint, -0.25, 1.15, 0);
+  const glass = box(2.03, 0.36, 1.53, dark, -0.25, 1.16, 0);
+  glass.scale.set(1, 1, 1);
+  box(1.96, 0.12, 1.42, mats.roofSnow, -0.25, 1.51, 0); // snow on the roof
+  box(1.0, 0.06, 1.5, mats.roofSnow, 1.3, 0.88, 0); // snow on the hood
+  box(3.8, 0.1, 1.74, chrome, 0, 0.34, 0); // bumper line
+  for (const sz of [-0.55, 0.55]) {
+    box(0.06, 0.18, 0.3, lamp, 1.86, 0.68, sz);
+    box(0.06, 0.14, 0.24, tail, -1.86, 0.68, sz);
+  }
+  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.26, 14);
+  for (const [wx, wz] of [[-1.15, 0.8], [1.15, 0.8], [-1.15, -0.8], [1.15, -0.8]]) {
+    const w = new THREE.Mesh(wheelGeo, dark);
+    w.rotation.x = Math.PI / 2;
+    w.position.set(wx, 0.33, wz);
+    g.add(w);
+  }
   ctx.root.add(g);
-  ctx.surfaces.push(pole, hat, cage);
-  ctx.colliders.push({ type: 'circle', x, z, r: 0.15 });
+  ctx.surfaces.push(...parts);
+  const glow = groundGlow(0xfff0c0, 4, 0);
+  glow.position.set(x + Math.cos(rot) * 2.6, 0.03, z - Math.sin(rot) * 2.6);
+  ctx.root.add(glow);
+
+  // Standable tops: the hood/trunk, then the roof.
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  ctx.colliders.push({ type: 'box', x, z, rot, hw: 1.88, hd: 0.9, top: 0.9 });
+  ctx.colliders.push({ type: 'box', x: x - 0.25 * cs, z: z + 0.25 * sn, rot, hw: 1.0, hd: 0.76, top: 1.57 });
+
+  g.updateMatrixWorld(true);
+  const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
+  const rect = (x0, x1, y, h) => {
+    const c = [W(x0, y, -h), W(x1, y, -h), W(x1, y, h), W(x0, y, h)];
+    return c.map((p, k) => [p, c[(k + 1) % 4]]);
+  };
+  const segments = [...rect(-1.25, 0.75, 1.47, 0.76), ...rect(-1.86, 1.86, 0.86, 0.87)];
+  const lm = new Landmark({ name: CAR_NAMES[ci % CAR_NAMES.length], segments, threshold: 0.45, snapRadius: 0.55, reward: 3, kind: 'car', weight: 0.4 });
+  let k = 0;
+  ctx.animators.push((dt) => {
+    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 3);
+    lamp.emissiveIntensity = k * 2.6;
+    tail.emissiveIntensity = k * 2.0;
+    glow.material.opacity = k * 0.45;
+  });
+  return lm;
 }
 
 function rock(x, z, s, ctx, seed) {
@@ -623,7 +722,7 @@ function rock(x, z, s, ctx, seed) {
   cap.receiveShadow = true;
   ctx.root.add(m, cap);
   ctx.surfaces.push(m, cap);
-  ctx.colliders.push({ type: 'circle', x, z, r: s * 0.8 });
+  ctx.colliders.push({ type: 'circle', x, z, r: s * 0.8, top: s * 0.98 });
 }
 
 function fence([x1, z1, x2, z2], ctx) {
@@ -802,7 +901,8 @@ export function buildLevel(def) {
   if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx);
   for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs, ctx);
-  for (const [lx, lz] of def.lamps ?? []) lampPost(lx, lz, ctx);
+  (def.lamps ?? []).forEach(([lx, lz], i) => landmarks.push(lampPost(lx, lz, ctx, i)));
+  (def.cars ?? []).forEach((c, i) => landmarks.push(buildCar(c, ctx, i)));
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));
   for (const f of def.fences ?? []) fence(f, ctx);
   forestRing(ctx, def);
@@ -832,6 +932,28 @@ export function buildLevel(def) {
     return best;
   }
 
+  /**
+   * Fat-finger help: if the tap ray passes close to any target edge (before
+   * whatever it actually hit), hook onto the closest point of that edge.
+   */
+  const _onRay = new THREE.Vector3(), _onSeg = new THREE.Vector3();
+  function snapRay(ray, maxDist = Infinity) {
+    let best = null, bd = Infinity;
+    for (const lm of landmarks) {
+      for (const [a, b] of lm.segments) {
+        const d2 = ray.distanceSqToSegment(a, b, _onRay, _onSeg);
+        const along = _onRay.distanceTo(ray.origin);
+        if (along > maxDist + 0.6) continue;
+        const tol = 0.25 + along * 0.025;
+        if (d2 < tol * tol && d2 < bd) { bd = d2; best = _onSeg.clone(); }
+      }
+    }
+    if (!best) return null;
+    // Prefer a nearby corner so spans start/end cleanly.
+    for (const q of corners) if (q.distanceToSquared(best) < 0.5 * 0.5) return q.clone();
+    return best;
+  }
+
   /** Nearest window sill within `radius`. */
   function nearestWindow(p, radius = 0.9) {
     let best = null;
@@ -848,7 +970,7 @@ export function buildLevel(def) {
   }
 
   return {
-    root, surfaces, landmarks, colliders: ctx.colliders, snap, nearestWindow, update, def,
+    root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
     merchant, doors: ctx.doors,
   };
 }

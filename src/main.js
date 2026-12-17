@@ -127,14 +127,15 @@ function loadLevel(i) {
   hud.toast(def.subtitle, 2600);
 }
 
-/** Town cheer = average roof coverage over every house; the goal needs most of the town. */
+/** Town cheer = weighted coverage of everything you can decorate (houses count most). */
 function cheerFraction() {
   const lms = level.landmarks;
-  return lms.reduce((s, l) => s + l.coverage, 0) / lms.length;
+  const w = lms.reduce((s, l) => s + l.weight, 0);
+  return lms.reduce((s, l) => s + l.coverage * l.weight, 0) / w;
 }
 
 function updateCheer(allowWin = true) {
-  const lms = level.landmarks;
+  const lms = level.landmarks.filter((l) => l.kind === 'house' || l.kind === 'tree');
   const lit = lms.filter((l) => l.lit).length;
   const frac = cheerFraction();
   const progress = Math.min(1, frac / goalOf(levelIndex));
@@ -294,7 +295,7 @@ function handleTap(x, y) {
 
   if (def.kind === 'strand') {
     if (strands.busy) return;
-    const target = level.snap(hit.point) ?? hit.point.clone().addScaledVector(normal, 0.05);
+    const target = level.snap(hit.point) ?? level.snapRay(raycaster.ray, hit.distance) ?? hit.point.clone().addScaledVector(normal, 0.05);
     if (_hand.distanceTo(target) > 13) {
       sfx.denied();
       hud.toast('Too far to throw — walk closer', 1400);
@@ -499,9 +500,10 @@ document.getElementById('btn-menu').addEventListener('click', openMenu);
 document.getElementById('btn-map').addEventListener('click', openMap);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 
-// Desktop: number keys pick items, Q/E cycle, Space toss, Z undo, X end, M map.
+// Desktop: number keys pick items, Q/E cycle, Space jump, F / click toss,
+// R cut the strand, Z undo, V first person, M map, mouse wheel rope tension.
 window.addEventListener('keydown', (e) => {
-  if (hud.modalOpen) return;
+  if (hud.modalOpen || e.repeat) return;
   const owned = ownedItems();
   const idx = owned.findIndex((i) => i.id === save.selected);
   if (e.code === 'KeyE' || e.code === 'KeyQ') {
@@ -510,15 +512,44 @@ window.addEventListener('keydown', (e) => {
     const n = owned[+e.code.slice(5) - 1];
     if (n) equip(n.id, false);
   } else if (e.code === 'Space') {
+    e.preventDefault();
+    doJump();
+  } else if (e.code === 'KeyF' || e.code === 'Enter') {
     document.getElementById('btn-toss').click();
   } else if (e.code === 'KeyZ') {
     document.getElementById('btn-undo').click();
-  } else if (e.code === 'KeyX') {
+  } else if (e.code === 'KeyR' || e.code === 'KeyX') {
     document.getElementById('btn-end').click();
+  } else if (e.code === 'KeyV') {
+    toggleView();
   } else if (e.code === 'KeyM') {
     openMap();
   }
 });
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (hud.modalOpen) return;
+  const t = strands.adjustTension(e.deltaY < 0 ? 0.1 : -0.1);
+  recomputeCoverage();
+  const bars = Math.round(t * 10);
+  hud.toast(`Rope ${t >= 0.95 ? 'pulled tight' : t <= 0.05 ? 'loose' : 'tension'}  ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}`, 900);
+  sfx.tension(t);
+}, { passive: false });
+
+function doJump() {
+  if (player.jump()) sfx.jump();
+}
+document.getElementById('btn-jump').addEventListener('click', doJump);
+player.onLand = (v) => { if (v > 3) sfx.land(Math.min(1, v / 9)); };
+
+function toggleView() {
+  player.setFirstPerson(!player.firstPerson);
+  document.getElementById('btn-view').classList.toggle('on', player.firstPerson);
+  document.body.classList.toggle('fp', player.firstPerson);
+  hud.toast(player.firstPerson ? 'First person (V to switch back)' : 'Third person', 1200);
+}
+document.getElementById('btn-view').addEventListener('click', toggleView);
 
 // ---------------------------------------------------------------------------
 // Modals
@@ -564,6 +595,8 @@ function showIntro() {
        <li><b>Left thumb</b>: walk (WASD on desktop). <b>Drag</b>: look around.</li>
        <li>Aim at a <b>roof edge</b> and <b>TOSS</b> (or tap it) to hook your lights.</li>
        <li>Keep tossing along the edge — the strand stays in your paws and hangs between hooks.</li>
+       <li><b>Jump</b> (⤒ or Space) onto rocks and cars to get closer to the roofs. Lamp posts and cars can be decorated too.</li>
+       <li>PC: <b>scroll wheel</b> pulls the rope tighter or looser, <b>R</b> cuts the strand, <b>V</b> switches to first person, <b>F</b> or click tosses.</li>
        <li>Fill the <b>cheer meter</b> to unlock the next town on the <b>map</b>.</li>
        <li>Lit houses pay <b><i class="coin"></i> coins</b>. Spend them at the <b>merchant's cart</b> on new lights.</li>
      </ul>`,

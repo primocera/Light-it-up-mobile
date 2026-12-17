@@ -1,5 +1,5 @@
 import { itemIcon } from './icons.js';
-import { posterSVG, SPOTS, MAP_W, MAP_H } from './mapart.js';
+import { drawPoster, SPOTS, MAP_W, MAP_H } from './mapart.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -138,15 +138,17 @@ export class Hud {
       const st = states[i];
       const c = Math.round((cheer[i] ?? (st === 'done' ? 1 : 0)) * 100);
       const sub = st === 'locked' ? '🔒 Locked' : st === 'done' ? '✨ Lit up' : `Cheer ${c}%`;
-      return `<button class="mp-pin ${st}${i === current ? ' here' : ''}" data-town="${i}" style="left:${(x / MAP_W) * 100}%;top:${(y / MAP_H) * 100}%" aria-label="${lv.name}">
+      // Small numbered badge over each playable neighbourhood; the name shows in the bar.
+      const badge = st === 'locked' ? '🔒' : st === 'done' ? '★' : i + 1;
+      return `<button class="mp-pin ${st}${i === current ? ' here' : ''}" data-town="${i}" style="left:${(x / MAP_W) * 100}%;top:${(y / MAP_H) * 100}%" aria-label="${lv.name}: ${sub}">
+        <span class="mp-badge">${badge}</span>
         ${i === current ? '<span class="mp-me">🦦</span>' : ''}
-        <span class="mp-label"><b>${lv.name}</b><small>${sub}</small></span>
       </button>`;
     }).join('');
 
     m.innerHTML = `
       <button class="mp-x" data-close aria-label="Close map">✕</button>
-      <div class="mp-scroll"><div class="mp-poster">${posterSVG(states, townName)}${pins}</div></div>
+      <div class="mp-scroll"><div class="mp-poster"><canvas class="mp-canvas"></canvas>${pins}</div></div>
       <div class="mp-bar"></div>`;
     m.hidden = false;
 
@@ -183,6 +185,18 @@ export class Hud {
     }));
     // In portrait the poster is wider than the screen: centre the current spot.
     const scroller = m.querySelector('.mp-scroll');
+    const cv = m.querySelector('.mp-canvas');
+    const paint = () => {
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      cv.width = Math.round(cv.clientWidth * dpr);
+      cv.height = Math.round(cv.clientHeight * dpr);
+      if (cv.width) drawPoster(cv, states, townName);
+    };
+    // Fonts first so the title isn't drawn in a fallback face.
+    Promise.race([
+      Promise.all([document.fonts?.load('18px Pacifico'), document.fonts?.load('bold 34px Georgia')]),
+      new Promise((r) => setTimeout(r, 600)),
+    ]).finally(() => requestAnimationFrame(paint));
     requestAnimationFrame(() => {
       const poster = m.querySelector('.mp-poster');
       const [x] = SPOTS[current] ?? [500];

@@ -143,6 +143,9 @@ export const sfx = {
     [784, 988, 1175].forEach((f, i) => tone(f, 0.3, { gain: 0.06, when: 0.18 + i * 0.06 }));
     buzz([10, 30, 10]);
   },
+  jump() { tone(330, 0.16, { type: 'triangle', gain: 0.07, slideTo: 620 }); },
+  land(k = 0.5) { tone(140, 0.12, { type: 'sine', gain: 0.06 + 0.08 * k, slideTo: 80 }); buzz(12); },
+  tension(t) { tone(500 + t * 500, 0.06, { type: 'triangle', gain: 0.035 }); },
   tap() { tone(980, 0.05, { type: 'triangle', gain: 0.04 }); },
   denied() { tone(190, 0.18, { type: 'sawtooth', gain: 0.04 }); buzz(30); },
   undo() { tone(500, 0.12, { type: 'triangle', gain: 0.06, slideTo: 300 }); },
