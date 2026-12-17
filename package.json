@@ -1,0 +1,26 @@
+{
+  "name": "light-it-up-mobile",
+  "version": "0.1.0",
+  "description": "Light It Up — mobile three.js cozy light-decorating game",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/primocera/Light-it-up-mobile.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/primocera/Light-it-up-mobile/issues"
+  },
+  "homepage": "https://github.com/primocera/Light-it-up-mobile#readme",
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  },
+  "private": true
+}
