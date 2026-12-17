@@ -300,6 +300,8 @@ function makeMats() {
     glassOff: new THREE.MeshLambertMaterial({ color: 0x3a4050 }),
     rock: new THREE.MeshLambertMaterial({ color: 0x8d90a8, map: tx.snow }),
     fence: new THREE.MeshLambertMaterial({ color: 0x3d3442 }),
+    ice: new THREE.MeshLambertMaterial({ color: 0xd8e6ff, emissive: 0x4a5a9a, emissiveIntensity: 0.35, transparent: true, opacity: 0.88 }),
+    bushGreen: new THREE.MeshLambertMaterial({ color: 0x2f5a4a }),
   };
 }
 
@@ -308,7 +310,9 @@ function makeMats() {
 // ---------------------------------------------------------------------------
 function buildHouse(def, ctx) {
   const { root, surfaces, animators, colliders, windowSpots, mats } = ctx;
-  const { x, z, w = 7, d = 5, h = 3, color = 0x8a8494 } = def;
+  const { x, z, w = 7, d = 5, color = 0x8a8494 } = def;
+  // Two-storey houses like the PC game's; single-storey cabins stay as they are.
+  const h = (def.h ?? 3) + (def.stories === 2 ? 2.3 : 0);
   const rot = def.face ? Math.atan2(def.face[0] - x, def.face[1] - z) : def.rot ?? 0;
   const o = 0.5; // roof overhang
   const rh = d * 0.36; // roof rise
@@ -471,7 +475,101 @@ function buildHouse(def, ctx) {
   const glow = groundGlow(0xffa14a, Math.max(w, d) * 2.4, 0);
   g.add(glow);
 
-  // Strand targets: eaves front/back + the four gable edges.
+  // Front porch: deck, posts, railing and a snowy lean-to roof whose edge is
+  // one more place to hang lights.
+  const porch = def.porch ?? def.stories === 2;
+  const pd = 2.1, pw = w - 0.3, ph = Math.min(2.65, h - 0.35);
+  const porchTargets = [];
+  if (porch) {
+    const woodParts = [], roofParts = [], snowParts = [];
+    const add = (list, geo, px, py, pz, rx = 0) => {
+      tmp.position.set(px, py, pz);
+      tmp.rotation.set(rx, 0, 0);
+      tmp.updateMatrix();
+      const q = geo.clone().applyMatrix4(tmp.matrix);
+      q.deleteAttribute('uv');
+      list.push(q);
+    };
+    const zf = d / 2 + pd; // porch front line
+    add(woodParts, new THREE.BoxGeometry(pw, 0.32, pd), 0, 0.16, d / 2 + pd / 2);
+    const nPost = Math.max(2, Math.round(pw / 2.2) + 1);
+    for (let i = 0; i < nPost; i++) {
+      const px = -pw / 2 + 0.12 + (i / (nPost - 1)) * (pw - 0.24);
+      add(woodParts, new THREE.BoxGeometry(0.16, ph - 0.32, 0.16), px, 0.32 + (ph - 0.32) / 2, zf - 0.12);
+    }
+    // Railing with a gap for the steps.
+    for (const side of [-1, 1]) {
+      const x0 = side < 0 ? -pw / 2 + 0.1 : doorX + 0.9, x1 = side < 0 ? doorX - 0.9 : pw / 2 - 0.1;
+      if (x1 - x0 < 0.4) continue;
+      add(woodParts, new THREE.BoxGeometry(x1 - x0, 0.08, 0.1), (x0 + x1) / 2, 1.15, zf - 0.12);
+      add(snowParts, new THREE.BoxGeometry(x1 - x0, 0.06, 0.14), (x0 + x1) / 2, 1.22, zf - 0.12);
+      const nb = Math.floor((x1 - x0) / 0.32);
+      for (let b = 0; b <= nb; b++) add(woodParts, new THREE.BoxGeometry(0.05, 0.8, 0.05), x0 + (b / Math.max(1, nb)) * (x1 - x0), 0.72, zf - 0.12);
+    }
+    // Lean-to roof.
+    const slopeL = Math.hypot(pd + 0.35, 0.5);
+    const tilt = Math.atan2(0.5, pd + 0.35);
+    add(roofParts, new THREE.BoxGeometry(pw + 0.5, 0.14, slopeL), 0, ph + 0.27, d / 2 + (pd + 0.35) / 2, tilt);
+    add(snowParts, new THREE.BoxGeometry(pw + 0.45, 0.16, slopeL - 0.1), 0, ph + 0.41, d / 2 + (pd + 0.35) / 2, tilt);
+    add(snowParts, new THREE.BoxGeometry(1.7, 0.2, 0.7), doorX, 0.1, zf + 0.35); // step
+    const trimMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0x3a3036), 0.7) });
+    const pWood = new THREE.Mesh(mergeGeometries(woodParts, false), trimMat);
+    const pRoof = new THREE.Mesh(mergeGeometries(roofParts, false), mats.roof);
+    const pSnow = new THREE.Mesh(mergeGeometries(snowParts, false), mats.roofSnow);
+    for (const m of [pWood, pRoof, pSnow]) { m.castShadow = m.receiveShadow = true; g.add(m); surfaces.push(m); }
+    const ey = ph + 0.1, ez = zf + 0.28;
+    porchTargets.push([V(-pw / 2 - 0.25, ey, ez), V(pw / 2 + 0.25, ey, ez)]);
+    // Standable deck.
+    const cs = Math.cos(rot), sn = Math.sin(rot), lz = d / 2 + pd / 2;
+    colliders.push({ type: 'box', x: x + sn * lz, z: z + cs * lz, rot, hw: pw / 2, hd: pd / 2, top: 0.34 });
+  }
+
+  // Icicles under every eave (and the porch roof).
+  {
+    const ice = [];
+    const rnd = mulberry(Math.round(x * 13 + z * 7));
+    const row = (ax, bx, y, zz) => {
+      for (let t = ax; t < bx; t += 0.16 + rnd() * 0.12) {
+        if (rnd() < 0.18) continue;
+        ice.push([t, y, zz, 0.12 + rnd() * rnd() * 0.55]);
+      }
+    };
+    row(-E + 0.1, E - 0.1, h - 0.05, halfD - 0.05);
+    row(-E + 0.1, E - 0.1, h - 0.05, -halfD + 0.05);
+    if (porch) row(-pw / 2 - 0.15, pw / 2 + 0.15, ph + 0.02, d / 2 + pd + 0.28);
+    const icicles = new THREE.InstancedMesh(ctx.icicleGeo, mats.ice, ice.length);
+    const im = new THREE.Matrix4();
+    ice.forEach(([ix, iy, iz, len], i) => {
+      im.makeScale(0.05 + len * 0.08, len, 0.05 + len * 0.08).setPosition(ix, iy - len / 2, iz);
+      icicles.setMatrixAt(i, im);
+    });
+    g.add(icicles);
+  }
+
+  // Snowy bushes either side of the steps (you can hop on them).
+  g.updateMatrixWorld(true);
+  if (porch) {
+    const bz = d / 2 + pd + 0.9;
+    for (const bx of [doorX - 2.1, doorX + 2.1]) {
+      if (Math.abs(bx) > w / 2 + 0.3) continue;
+      const bush = new THREE.Group();
+      const rnd = mulberry(Math.round(bx * 31 + x * 3 + z));
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Mesh(ctx.bushGeo, i === 0 ? mats.bushGreen : mats.snow);
+        const sc = 0.45 + rnd() * 0.25;
+        b.scale.set(sc * 1.2, sc * 0.8, sc);
+        b.position.set((rnd() - 0.5) * 0.7, 0.3 + rnd() * 0.15, (rnd() - 0.5) * 0.4);
+        b.castShadow = b.receiveShadow = true;
+        bush.add(b);
+      }
+      bush.position.set(bx, 0, bz);
+      g.add(bush);
+      const wp = V(bx, 0, bz).applyMatrix4(g.matrixWorld);
+      colliders.push({ type: 'circle', x: wp.x, z: wp.z, r: 0.55, top: 0.75 });
+    }
+  }
+
+  // Strand targets: eaves front/back + the four gable edges (+ porch edge).
   const yE = h + 0.06, zE = halfD + 0.08, xE = E + 0.08, ridge = h + rh + 0.24;
   const localTargets = [
     [V(-xE, yE, zE), V(xE, yE, zE)],
@@ -481,6 +579,7 @@ function buildHouse(def, ctx) {
     [V(xE, yE, zE), V(xE, ridge, 0)],
     [V(xE, ridge, 0), V(xE, yE, -zE)],
   ];
+  localTargets.push(...porchTargets);
   g.updateMatrixWorld(true);
   const segments = localTargets.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
   for (const s of localSpots) {
@@ -627,15 +726,16 @@ function lampPost(x, z, ctx, i) {
   return lm;
 }
 
-const CAR_COLORS = [0xb8433a, 0x3f8f8a, 0xd8c8a0, 0x4a6aa8, 0x5d8a4a, 0x8a4a7a];
-const CAR_NAMES = ['Red Car', 'Teal Car', 'Cream Car', 'Blue Car', 'Green Car', 'Plum Car'];
+const CAR_COLORS = [0x8a6a3a, 0x7a2e2e, 0xc9bb94, 0x3f6f78, 0x4a5a7a, 0x5d6a48];
+const CAR_NAMES = ['Old Sedan', 'Red Sedan', 'Cream Sedan', 'Teal Sedan', 'Blue Sedan', 'Green Sedan'];
 
-/** Parked vintage car: decorate its roof and body line; hop on the hood and roof. */
+/** Long, low vintage sedan (like the PC game's). Decorate its roof and body line; hop on. */
 function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
   const { mats } = ctx;
   const paint = new THREE.MeshLambertMaterial({ color: CAR_COLORS[ci % CAR_COLORS.length] });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x1f2230 });
-  const chrome = new THREE.MeshLambertMaterial({ color: 0xb9bccc });
+  const glassM = new THREE.MeshLambertMaterial({ color: 0x2a3550, emissive: 0x1a2240, emissiveIntensity: 0.3 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x17181f });
+  const chrome = new THREE.MeshLambertMaterial({ color: 0xc8ccd8, emissive: 0x30323a });
   const lamp = new THREE.MeshLambertMaterial({ color: 0xd8d4c0, emissive: 0xfff0c0, emissiveIntensity: 0 });
   const tail = new THREE.MeshLambertMaterial({ color: 0x6a2020, emissive: 0xff3030, emissiveIntensity: 0 });
   const g = new THREE.Group();
@@ -650,36 +750,46 @@ function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
     parts.push(m);
     return m;
   };
-  // Body (long axis = local X), rounded-ish with fenders.
-  const body = box(3.7, 0.55, 1.7, paint, 0, 0.58, 0);
-  const fenders = [-1.15, 1.15].map((fx) => box(0.95, 0.4, 1.78, paint, fx, 0.5, 0));
-  const cabin = box(2.0, 0.6, 1.5, paint, -0.25, 1.15, 0);
-  const glass = box(2.03, 0.36, 1.53, dark, -0.25, 1.16, 0);
-  glass.scale.set(1, 1, 1);
-  box(1.96, 0.12, 1.42, mats.roofSnow, -0.25, 1.51, 0); // snow on the roof
-  box(1.0, 0.06, 1.5, mats.roofSnow, 1.3, 0.88, 0); // snow on the hood
-  box(3.8, 0.1, 1.74, chrome, 0, 0.34, 0); // bumper line
-  for (const sz of [-0.55, 0.55]) {
-    box(0.06, 0.18, 0.3, lamp, 1.86, 0.68, sz);
-    box(0.06, 0.14, 0.24, tail, -1.86, 0.68, sz);
+  // Body: long hood and trunk, slab sides.
+  box(4.9, 0.5, 1.86, paint, 0, 0.62, 0);
+  box(4.7, 0.16, 1.8, paint, 0, 0.93, 0); // shoulder line
+  // Cabin: sloped windshield + rear window, from a side profile.
+  const prof = new THREE.Shape();
+  prof.moveTo(-1.55, 0); prof.lineTo(0.95, 0); prof.lineTo(0.35, 0.56); prof.lineTo(-1.15, 0.56); prof.closePath();
+  const cabGeo = new THREE.ExtrudeGeometry(prof, { depth: 1.58, bevelEnabled: false }).translate(0, 0, -0.79);
+  const cab = new THREE.Mesh(cabGeo, glassM);
+  cab.position.y = 1.0;
+  cab.castShadow = true;
+  g.add(cab);
+  parts.push(cab);
+  box(1.6, 0.08, 1.64, paint, -0.4, 1.6, 0); // roof
+  for (const pz of [-0.8, 0.8]) box(0.14, 0.56, 0.05, paint, -0.4, 1.3, pz); // B pillars
+  box(1.56, 0.1, 1.5, mats.roofSnow, -0.4, 1.69, 0); // snow on the roof
+  box(1.4, 0.06, 1.7, mats.roofSnow, 1.75, 1.04, 0); // snow on the hood
+  box(1.0, 0.06, 1.7, mats.roofSnow, -2.0, 1.04, 0); // snow on the trunk
+  box(5.0, 0.14, 1.9, chrome, 0, 0.36, 0); // bumpers
+  box(0.06, 0.3, 1.1, chrome, 2.46, 0.66, 0); // grille
+  for (const sz of [-0.68, 0.68]) {
+    box(0.06, 0.22, 0.32, lamp, 2.47, 0.7, sz);
+    box(0.06, 0.16, 0.3, tail, -2.47, 0.72, sz);
   }
-  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.26, 14);
-  for (const [wx, wz] of [[-1.15, 0.8], [1.15, 0.8], [-1.15, -0.8], [1.15, -0.8]]) {
+  const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 16);
+  for (const [wx, wz] of [[-1.5, 0.84], [1.55, 0.84], [-1.5, -0.84], [1.55, -0.84]]) {
     const w = new THREE.Mesh(wheelGeo, dark);
     w.rotation.x = Math.PI / 2;
-    w.position.set(wx, 0.33, wz);
+    w.position.set(wx, 0.36, wz);
     g.add(w);
   }
   ctx.root.add(g);
   ctx.surfaces.push(...parts);
-  const glow = groundGlow(0xfff0c0, 4, 0);
-  glow.position.set(x + Math.cos(rot) * 2.6, 0.03, z - Math.sin(rot) * 2.6);
+  const glow = groundGlow(0xfff0c0, 4.5, 0);
+  glow.position.set(x + Math.cos(rot) * 3.3, 0.03, z - Math.sin(rot) * 3.3);
   ctx.root.add(glow);
 
-  // Standable tops: the hood/trunk, then the roof.
+  // Standable: hood/trunk, then the roof.
   const cs = Math.cos(rot), sn = Math.sin(rot);
-  ctx.colliders.push({ type: 'box', x, z, rot, hw: 1.88, hd: 0.9, top: 0.9 });
-  ctx.colliders.push({ type: 'box', x: x - 0.25 * cs, z: z + 0.25 * sn, rot, hw: 1.0, hd: 0.76, top: 1.57 });
+  ctx.colliders.push({ type: 'box', x, z, rot, hw: 2.5, hd: 0.95, top: 1.07 });
+  ctx.colliders.push({ type: 'box', x: x - 0.4 * cs, z: z + 0.4 * sn, rot, hw: 1.0, hd: 0.82, top: 1.74 });
 
   g.updateMatrixWorld(true);
   const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
@@ -687,7 +797,7 @@ function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
     const c = [W(x0, y, -h), W(x1, y, -h), W(x1, y, h), W(x0, y, h)];
     return c.map((p, k) => [p, c[(k + 1) % 4]]);
   };
-  const segments = [...rect(-1.25, 0.75, 1.47, 0.76), ...rect(-1.86, 1.86, 0.86, 0.87)];
+  const segments = [...rect(-1.2, 0.4, 1.66, 0.84), ...rect(-2.45, 2.45, 1.0, 0.95)];
   const lm = new Landmark({ name: CAR_NAMES[ci % CAR_NAMES.length], segments, threshold: 0.45, snapRadius: 0.55, reward: 3, kind: 'car', weight: 0.4 });
   let k = 0;
   ctx.animators.push((dt) => {
@@ -858,6 +968,8 @@ export function buildLevel(def) {
   const ctx = {
     root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [],
     mats, pineGeo: pineGeometry(3), bareGeo: bareTreeGeometry(5),
+    icicleGeo: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI),
+    bushGeo: new THREE.IcosahedronGeometry(1, 1),
   };
   const { root, surfaces } = ctx;
   const landmarks = [];
@@ -900,7 +1012,7 @@ export function buildLevel(def) {
   for (const h of def.houses) landmarks.push(buildHouse(h, ctx));
   if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx);
-  for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs, ctx);
+  for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs * 1.7, ctx); // big old oaks, like the PC game
   (def.lamps ?? []).forEach(([lx, lz], i) => landmarks.push(lampPost(lx, lz, ctx, i)));
   (def.cars ?? []).forEach((c, i) => landmarks.push(buildCar(c, ctx, i)));
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));

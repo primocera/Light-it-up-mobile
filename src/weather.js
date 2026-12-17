@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glowTexture } from './util.js';
 
 // ---------------------------------------------------------------------------
@@ -109,7 +110,38 @@ export function addSky(scene) {
   }
   mtn.renderOrder = cap.renderOrder = -9;
   scene.add(mtn, cap);
-  return { dome, uniforms, mtnMat, capMat };
+
+  // Big soft cartoon clouds (white tops, lavender bellies), like the PC game.
+  const cloudMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true });
+  const puffs = [];
+  let seed = 9;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const ball = new THREE.IcosahedronGeometry(1, 3);
+  const top = new THREE.Color(0xffffff), belly = new THREE.Color(0xb9b4e6), tmpC = new THREE.Color();
+  for (let c = 0; c < 9; c++) {
+    const a = rnd() * Math.PI * 2, r = 125 + rnd() * 25, y = 38 + rnd() * 26;
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    const n = 5 + Math.floor(rnd() * 4), span = 14 + rnd() * 12;
+    for (let k = 0; k < n; k++) {
+      const t = k / (n - 1) - 0.5;
+      const sz = (5 + rnd() * 4) * (1 - Math.abs(t) * 0.9);
+      const gq = ball.clone();
+      gq.scale(sz * 1.25, sz * 0.8, sz);
+      gq.translate(-Math.sin(a) * t * span, y + Math.max(0, sz - 5) * 0.6, Math.cos(a) * t * span);
+      gq.translate(cx, 0, cz);
+      const nrm = gq.attributes.normal, cols = new Float32Array(gq.attributes.position.count * 3);
+      for (let v = 0; v < nrm.count; v++) {
+        tmpC.copy(belly).lerp(top, THREE.MathUtils.smoothstep(nrm.getY(v), -0.4, 0.6));
+        cols.set([tmpC.r, tmpC.g, tmpC.b], v * 3);
+      }
+      gq.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      puffs.push(gq);
+    }
+  }
+  const clouds = new THREE.Mesh(mergeGeometries(puffs, false), cloudMat);
+  clouds.renderOrder = -8;
+  scene.add(clouds);
+  return { dome, uniforms, mtnMat, capMat, cloudMat };
 }
 
 /**
@@ -168,6 +200,9 @@ export function setupAtmosphere(scene, renderer) {
       fill.intensity = THREE.MathUtils.lerp(DUSK.fillI, NIGHT.fillI, e);
       mixHex(sky.mtnMat.color, DUSK.mtn, NIGHT.mtn, e);
       mixHex(sky.capMat.color, DUSK.cap, NIGHT.cap, e);
+      // Clouds darken into soft silhouettes at night.
+      mixHex(sky.cloudMat.color, 0xffffff, 0x2b3166, e);
+      sky.cloudMat.opacity = 1 - 0.35 * e;
       if (renderer) renderer.toneMappingExposure = THREE.MathUtils.lerp(DUSK.exposure, NIGHT.exposure, e);
       // Shadows swing from the low sun to the moon.
       dir = _dirMix.lerpVectors(SUN_DIR, MOON_DIR, e).normalize();
