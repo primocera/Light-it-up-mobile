@@ -143,6 +143,7 @@ export const sfx = {
     [784, 988, 1175].forEach((f, i) => tone(f, 0.3, { gain: 0.06, when: 0.18 + i * 0.06 }));
     buzz([10, 30, 10]);
   },
+  tap() { tone(980, 0.05, { type: 'triangle', gain: 0.04 }); },
   denied() { tone(190, 0.18, { type: 'sawtooth', gain: 0.04 }); buzz(30); },
   undo() { tone(500, 0.12, { type: 'triangle', gain: 0.06, slideTo: 300 }); },
   win() {

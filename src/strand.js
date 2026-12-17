@@ -141,6 +141,7 @@ export class StrandSystem {
 
     this.wireMat = new LineMaterial({ color: 0x3d8a3a, linewidth: 0.022, worldUnits: true });
     this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.11, worldUnits: true });
+    this.neonMats = new Map();
     const size = renderer.getSize(new THREE.Vector2());
     this.setResolution(size.x, size.y);
     this.wires = new THREE.Group();
@@ -150,6 +151,23 @@ export class StrandSystem {
   setResolution(w, h) {
     this.wireMat.resolution.set(w, h);
     this.garlandMat.resolution.set(w, h);
+    for (const m of this.neonMats.values()) m.resolution.set(w, h);
+    this._res = [w, h];
+  }
+
+  /** Neon rope is one thick HDR line (blooms), no bulbs. */
+  _matFor(style) {
+    if (style.neon) {
+      const c = style.colors[0];
+      let m = this.neonMats.get(c);
+      if (!m) {
+        m = new LineMaterial({ color: new THREE.Color(c).multiplyScalar(2.2), linewidth: 0.08, worldUnits: true, toneMapped: false });
+        m.resolution.set(...this._res);
+        this.neonMats.set(c, m);
+      }
+      return m;
+    }
+    return style.garland ? this.garlandMat : this.wireMat;
   }
 
   setBoost(v) { this.material.uniforms.uBoost.value = v; }
@@ -258,7 +276,7 @@ export class StrandSystem {
   // -------------------------------------------------------------------------
 
   _section(rope, style) {
-    const line = new LineSegments2(new LineSegmentsGeometry(), style.garland ? this.garlandMat : this.wireMat);
+    const line = new LineSegments2(new LineSegmentsGeometry(), this._matFor(style));
     const arr = new Float32Array(rope.n * 6);
     line.geometry.setPositions(arr);
     line.frustumCulled = false;
@@ -412,6 +430,7 @@ export class StrandSystem {
     let k = 0;
     const put = (sec, n, base) => {
       const st = sec.style;
+      if (st.neon) return;
       const s = st.bulb * 0.5; // small bulbs, like the real strands
       for (let i = 0; i < n && k < this.capacity; i++) {
         sec.rope.at((i + 0.5) / n, _p);

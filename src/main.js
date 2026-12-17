@@ -5,10 +5,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { LEVELS } from './levels.js';
+import { LEVELS, TOWN_NAME } from './levels.js';
 import { buildLevel } from './town.js';
 import { StrandSystem } from './strand.js';
-import { ITEMS, ITEM_BY_ID, Placer } from './items.js';
+import { ITEMS, ITEM_BY_ID, STARTER, Placer } from './items.js';
+import { itemIcon } from './icons.js';
 import { setupAtmosphere, Snowfall } from './weather.js';
 import { Player } from './player.js';
 import { TouchControls } from './controls.js';
@@ -21,7 +22,9 @@ import { disposeObject, clamp, glowTexture, hdr } from './util.js';
 // Renderer / scene
 // ---------------------------------------------------------------------------
 let save = loadSave();
-if (!ITEM_BY_ID[save.selected] || !save.unlocked.includes(save.selected)) save.selected = 'multi';
+// Drop anything no longer sold (older saves) and make sure the starter strand is there.
+save.unlocked = [...new Set([...STARTER, ...save.unlocked.filter((id) => ITEM_BY_ID[id])])];
+if (!ITEM_BY_ID[save.selected] || !save.unlocked.includes(save.selected)) save.selected = STARTER[0];
 setMuted(save.muted);
 
 const canvas = document.getElementById('game');
@@ -180,87 +183,67 @@ hud.onSlotTap(() => hud.showPicker(ownedItems(), save.selected, (id) => equip(id
 const shopBtn = document.getElementById('btn-shop');
 let nearMerchant = false;
 
-let shopTab = 'strand';
+let shopPick = null; // tile the player last tapped
 
-function openMerchant() {
-  sfx.open();
-  const card = (it) => {
+/** Bellflower Hardware: grid of tiles, owned ones green with a check. */
+function openMerchant({ keepScroll = false } = {}) {
+  const prevScroll = keepScroll ? hud.el.card.querySelector('.hw-well')?.scrollTop ?? 0 : 0;
+  if (!keepScroll) { sfx.open(); shopPick = save.selected; }
+  const tile = (it) => {
     const owned = save.unlocked.includes(it.id);
-    const holding = save.selected === it.id;
-    const short = it.cost - save.coins;
-    const preview = it.style ? strandPreview(it.style) : `<div class="ico">${it.icon}</div>`;
-    let action;
-    if (holding) action = '<span class="tag on">In hand</span>';
-    else if (owned) action = `<button class="btn" data-use="${it.id}">Use</button>`;
-    else if (short > 0) action = `<button class="btn" disabled><i class="coin"></i> ${it.cost}</button><span class="need">need ${short} more</span>`;
-    else action = `<button class="btn primary" data-buy="${it.id}"><i class="coin"></i> ${it.cost}</button>`;
-    return `<div class="shop-card${holding ? ' holding' : ''}${owned ? ' owned' : ''}" data-id="${it.id}">
-      <div class="preview">${preview}</div>
-      <div class="info"><div class="name">${it.name}</div><div class="desc">${it.desc ?? ''}</div></div>
-      <div class="act">${action}</div></div>`;
+    const cls = ['hw-tile', owned ? 'owned' : '', save.selected === it.id ? 'held' : '', shopPick === it.id ? 'sel' : '',
+      !owned && it.cost > save.coins ? 'poor' : ''].join(' ');
+    const tag = owned ? '<span class="hw-check" aria-label="Owned">✓</span>' : `<span class="hw-price"><i class="coin"></i>${it.cost}</span>`;
+    return `<button class="${cls}" data-id="${it.id}" aria-label="${it.name}"><span class="hw-ico">${itemIcon(it)}</span>${tag}</button>`;
   };
-  const list = ITEMS.filter((i) => i.kind === shopTab);
+  const p = ITEM_BY_ID[shopPick] ?? selected();
+  const owned = save.unlocked.includes(p.id);
+  let act;
+  if (save.selected === p.id) act = '<span class="hw-inhand">In your paws</span>';
+  else if (owned) act = `<button class="hw-btn" data-use="${p.id}">Hold it</button>`;
+  else if (p.cost > save.coins) act = `<button class="hw-btn" disabled><i class="coin"></i> ${p.cost}</button><span class="hw-need">Need ${p.cost - save.coins} more</span>`;
+  else act = `<button class="hw-btn buy" data-buy="${p.id}">Buy <i class="coin"></i> ${p.cost}</button>`;
+
   hud.modal(
-    `<div class="shop-head"><h2>Light Merchant</h2><span class="purse"><i class="coin"></i> ${save.coins}</span><button class="x-btn" data-close aria-label="Close">✕</button></div>
-     <p class="quote">"Evening! Fresh strands, just in for the festival."</p>
-     <div class="tabs">
-       <button class="tab${shopTab === 'strand' ? ' on' : ''}" data-tab="strand">String lights</button>
-       <button class="tab${shopTab === 'item' ? ' on' : ''}" data-tab="item">Decorations</button>
-     </div>
-     <div class="shop-list">${list.map(card).join('')}</div>
-     <p class="hint">Light up houses to earn coins.</p>`,
-    [{ label: 'Bye!', onClick: () => hud.closeModal() }],
+    `<div class="hw-head"><h2>${TOWN_NAME} Hardware</h2><span class="hw-purse"><i class="coin"></i>${save.coins}</span><button class="hw-x" data-close aria-label="Close">✕</button></div>
+     <div class="hw-well"><div class="hw-grid">${ITEMS.map(tile).join('')}</div></div>
+     <div class="hw-foot"><span class="hw-ico sm">${itemIcon(p)}</span><div class="hw-info"><b>${p.name}</b><span>${p.desc ?? ''}</span></div><div class="hw-act">${act}</div></div>`,
+    [],
+    { cls: 'hw' },
   );
   const el = hud.el.card;
+  const well = el.querySelector('.hw-well');
+  well.scrollTop = prevScroll;
+  if (!keepScroll) el.querySelector('.hw-tile.sel')?.scrollIntoView({ block: 'nearest' });
   el.querySelector('[data-close]').addEventListener('click', () => hud.closeModal());
-  el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-    shopTab = b.dataset.tab;
-    openMerchant();
+  el.querySelectorAll('.hw-tile').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.id;
+    sfx.tap();
+    // Owned: tapping puts it in your paws. Not owned: select it, buy from the footer.
+    if (save.unlocked.includes(id) && save.selected !== id) equip(id, false);
+    shopPick = id;
+    openMerchant({ keepScroll: true });
   }));
-  el.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-    const def = ITEM_BY_ID[b.dataset.buy];
+  el.querySelector('[data-buy]')?.addEventListener('click', () => {
+    const def = ITEM_BY_ID[shopPick];
     if (save.coins < def.cost) { sfx.denied(); return; }
     save.coins -= def.cost;
     save.unlocked.push(def.id);
     hud.setCoins(save.coins, true);
     sfx.buy();
     equip(def.id, false);
-    const scroll = el.scrollTop;
-    openMerchant();
-    el.scrollTop = scroll;
+    openMerchant({ keepScroll: true });
     el.querySelector(`[data-id="${def.id}"]`)?.classList.add('just-bought');
     hud.toast(`${def.name} bought! It's in your paws.`, 1800);
-  }));
-  el.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => {
-    equip(b.dataset.use, false);
-    const scroll = el.scrollTop;
-    openMerchant();
-    el.scrollTop = scroll;
-  }));
+  });
+  el.querySelector('[data-use]')?.addEventListener('click', () => {
+    equip(shopPick, false);
+    openMerchant({ keepScroll: true });
+  });
+  el.querySelector('[disabled]') && el.querySelector('.hw-act').addEventListener('click', () => sfx.denied());
 }
 
-/** Little SVG of a sagging strand in the light's real colours, bulb size and spacing. */
-function strandPreview(style) {
-  const W = 120, H = 46, sag = 16;
-  const y = (x) => 8 + sag * 4 * (x / W) * (1 - x / W);
-  const n = Math.max(3, Math.round(W / (style.spacing * 70)));
-  const r = Math.max(2.2, style.bulb * 42);
-  const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
-  let bulbs = '';
-  for (let i = 0; i < n; i++) {
-    const x = ((i + 0.5) / n) * W;
-    const c = hex(style.colors[i % style.colors.length]);
-    bulbs += `<circle cx="${x.toFixed(1)}" cy="${(y(x) + r * 0.6).toFixed(1)}" r="${r.toFixed(1)}" fill="${c}" filter="url(#gl)"/>`;
-    if (style.icicle) {
-      for (let k = 1; k <= 1 + (i % 3); k++) bulbs += `<circle cx="${x.toFixed(1)}" cy="${(y(x) + r * 0.6 + k * 6).toFixed(1)}" r="${(r * 0.8).toFixed(1)}" fill="${c}" filter="url(#gl)"/>`;
-    }
-  }
-  const path = `M0 8 Q${W / 2} ${8 + sag * 2} ${W} 8`;
-  return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">
-    <defs><filter id="gl" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    <path d="${path}" fill="none" stroke="${style.garland ? '#2d6b40' : '#2f6b33'}" stroke-width="${style.garland ? 6 : 1.5}"/>${bulbs}</svg>`;
-}
-shopBtn.addEventListener('click', openMerchant);
+shopBtn.addEventListener('click', () => openMerchant());
 
 function updateMerchantProximity() {
   const m = level?.merchant;
@@ -458,6 +441,7 @@ function openMap() {
       maxUnlocked: save.maxLevel,
       completed: save.completed,
       cheer: save.cheer ?? {},
+      townName: TOWN_NAME,
     },
     (idx) => {
       hud.closeModal();
@@ -648,7 +632,7 @@ if (!save.seenIntro) showIntro();
 renderer.setAnimationLoop(frame);
 
 if (import.meta.env.DEV) {
-  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap };
+  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip };
 }
 
 // Dev-only smoke test: /?autotest walks up to house 1 and strings its front eave.

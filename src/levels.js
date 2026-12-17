@@ -4,6 +4,9 @@
 // Merchant is [x, z, rotY]. Rocks [x, z, size], fences [x1, z1, x2, z2], bareTrees [x, z, size].
 // `goal` is the town-wide cheer (0..1) needed to unlock the next town on the map.
 
+/** The whole map is one town; each level is one of its neighbourhoods. */
+export const TOWN_NAME = 'Bellflower';
+
 export const LEVELS = [
   {
     name: 'Pinewood Hollow',

@@ -10,27 +10,37 @@ import { glowTexture, hdr } from './util.js';
 //   glow/radius   → counts toward lighting nearby houses
 // ---------------------------------------------------------------------------
 const WARM = [0xffc27a, 0xffd9a0, 0xffb766];
-const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xff8a3b];
+const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b];
 
+// Order = shop grid order (Bellflower Hardware). `bg` is the icon tile's
+// backdrop colour, `hill` the disk the wire arcs over in the icon.
 export const ITEMS = [
-  // String lights
-  { id: 'multi', desc: 'Classic rainbow bulbs.', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.32 } },
-  { id: 'warm', desc: 'Cosy golden glow.', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.32 } },
-  { id: 'fairy', desc: 'Tiny, dense twinkles.', kind: 'strand', name: 'Fairy Lights', icon: '✨', cost: 6, style: { colors: [0xfff0c0, 0xffe2a0], bulb: 0.055, spacing: 0.2 } },
-  { id: 'c9', desc: 'Chunky old-school bulbs.', kind: 'strand', name: 'Big Bulbs', icon: '🔴', cost: 10, style: { colors: MULTI, bulb: 0.17, spacing: 0.62 } },
-  { id: 'icicle', desc: 'Dangling frosty drops.', kind: 'strand', name: 'Icicle Lights', icon: '🧊', cost: 12, style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
-  { id: 'candy', desc: 'Red and white stripes.', kind: 'strand', name: 'Candy Stripe', icon: '🍬', cost: 14, style: { colors: [0xff2a4a, 0xffffff], bulb: 0.1, spacing: 0.36 } },
-  { id: 'garland', desc: 'Lit evergreen rope.', kind: 'strand', name: 'Pine Garland', icon: '🌲', cost: 18, style: { colors: WARM, bulb: 0.075, spacing: 0.5, garland: true } },
-  { id: 'aurora', desc: 'Northern-lights pastels.', kind: 'strand', name: 'Aurora', icon: '🌌', cost: 25, style: { colors: [0x6bffb8, 0x6bd5ff, 0xb36bff, 0xff6bd5], bulb: 0.1, spacing: 0.4 } },
+  // Mini lights, one colour each
+  { id: 'warm', kind: 'strand', name: 'Warm White', desc: 'Cosy golden glow.', cost: 10, bg: '#2c2433', hill: '#6b4a2e', style: { colors: WARM, bulb: 0.1, spacing: 0.32 } },
+  { id: 'blue', kind: 'strand', name: 'Blue', desc: 'Icy winter blue.', cost: 10, bg: '#1d2a5c', hill: '#2f5fd0', style: { colors: [0x4fa8ff, 0x6fc0ff], bulb: 0.1, spacing: 0.32 } },
+  { id: 'cool', kind: 'strand', name: 'Cool White', desc: 'Crisp, bright white.', cost: 10, bg: '#9fb4c8', hill: '#5f7d99', style: { colors: [0xeaf4ff, 0xffffff], bulb: 0.1, spacing: 0.32 } },
+  { id: 'green', kind: 'strand', name: 'Green', desc: 'Evergreen sparkle.', cost: 10, bg: '#1f2350', hill: '#3a3aa0', style: { colors: [0x3bff6b, 0x5fff8a], bulb: 0.1, spacing: 0.32 } },
+  { id: 'gold', kind: 'strand', name: 'Gold', desc: 'Rich golden yellow.', cost: 10, bg: '#22203f', hill: '#3b2f8a', style: { colors: [0xffd23b, 0xffe36b], bulb: 0.1, spacing: 0.32 } },
+  { id: 'purple', kind: 'strand', name: 'Purple', desc: 'Plum and violet.', cost: 10, bg: '#2a2050', hill: '#5a3fc0', style: { colors: [0xb36bff, 0xd49bff], bulb: 0.1, spacing: 0.32 } },
+  // Mixed strands
+  { id: 'multi', kind: 'strand', name: 'Multicolor', desc: 'Classic rainbow bulbs.', cost: 10, bg: '#1f2a66', hill: '#2f6fe0', style: { colors: MULTI, bulb: 0.1, spacing: 0.32 } },
+  { id: 'vintage', kind: 'strand', name: 'Vintage', desc: 'Soft old-fashioned pastels.', cost: 15, bg: '#2a2733', hill: '#4a4458', style: { colors: [0xffb38a, 0xfff0b0, 0x9fe0c0, 0xffd27a], bulb: 0.11, spacing: 0.34 } },
+  { id: 'c9', kind: 'strand', name: 'Big Bulbs', desc: 'Chunky old-school C9s.', cost: 15, bg: '#3a1e1e', hill: '#8a2f2a', style: { colors: [0xff3b3b, 0x3bff6b, 0x3bb8ff, 0xffd23b], bulb: 0.17, spacing: 0.6 } },
+  { id: 'rainbow', kind: 'strand', name: 'Mini Rainbow', desc: 'Tiny bulbs, every colour.', cost: 3, bg: '#14206a', hill: '#2238c8', style: { colors: [0xff3b3b, 0xff8a3b, 0xffd23b, 0x3bff6b, 0x3bb8ff, 0xb36bff], bulb: 0.065, spacing: 0.22 } },
+  { id: 'redgreen', kind: 'strand', name: 'Red & Green', desc: 'The holiday pair.', cost: 15, bg: '#2a2228', hill: '#4e3a3a', style: { colors: [0xff3030, 0x30ff60], bulb: 0.1, spacing: 0.32 } },
+  { id: 'icicle', kind: 'strand', name: 'Icicles', desc: 'Dangling frosty drops.', cost: 15, bg: '#2a2a78', hill: '#3434a8', style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
+  { id: 'drops', kind: 'strand', name: 'Golden Drops', desc: 'Warm drops that dangle.', cost: 15, bg: '#262058', hill: '#3a2f90', style: { colors: [0xffd23b, 0xffb020], bulb: 0.09, spacing: 0.36, icicle: true } },
+  { id: 'neon', kind: 'strand', name: 'Neon Rope', desc: 'One glowing tube.', cost: 20, bg: '#3a1f6e', hill: '#5a2fb0', style: { colors: [0xff5fe0], bulb: 0.1, spacing: 0.3, neon: true } },
   // Decorations
-  { id: 'wreath', desc: 'Glowing door wreath.', kind: 'item', name: 'Wreath', icon: '🌿', cost: 4, mount: 'wall', glow: true, radius: 0.8 },
-  { id: 'bow', desc: 'A big red bow.', kind: 'item', name: 'Ribbon Bow', icon: '🎀', cost: 5, mount: 'wall' },
-  { id: 'ornament', desc: 'Glowing bauble.', kind: 'item', name: 'Glow Ornament', icon: '🔮', cost: 6, mount: 'wall', glow: true, radius: 0.8 },
-  { id: 'star', desc: 'Shining roof-top star.', kind: 'item', name: 'Gold Star', icon: '⭐', cost: 12, mount: 'wall', glow: true, radius: 1.0 },
-  { id: 'candycane', desc: 'Lit candy cane for the snow.', kind: 'item', name: 'Candy Cane', icon: '🍭', cost: 6, mount: 'stand', glow: true, radius: 0.9 },
-  { id: 'gift', desc: 'A wrapped present.', kind: 'item', name: 'Gift Box', icon: '🎁', cost: 5, mount: 'stand' },
-  { id: 'snowman', desc: 'Friendly glowing snowman.', kind: 'item', name: 'Snowman', icon: '⛄', cost: 15, mount: 'stand', glow: true, radius: 1.2 },
+  { id: 'candycane', kind: 'item', name: 'Candy Cane', desc: 'Lit candy cane for the snow.', cost: 15, mount: 'stand', glow: true, radius: 0.9 },
+  { id: 'wreath', kind: 'item', name: 'Wreath', desc: 'Glowing door wreath.', cost: 20, mount: 'wall', glow: true, radius: 0.8 },
+  { id: 'littree', kind: 'item', name: 'Light Tree', desc: 'A little tree wrapped in lights.', cost: 20, mount: 'stand', glow: true, radius: 1.2 },
+  { id: 'neontree', kind: 'item', name: 'Neon Tree', desc: 'Glowing tree outline.', cost: 20, mount: 'stand', glow: true, radius: 1.2 },
+  { id: 'star', kind: 'item', name: 'Star', desc: 'Shining roof-top star.', cost: 20, mount: 'wall', glow: true, radius: 1.0 },
 ];
+
+/** Starting inventory. */
+export const STARTER = ['multi'];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 
@@ -221,6 +231,41 @@ const BUILDERS = {
     g.add(mesh(r.box, r.ribbon, 0.05, s * 0.8 + 0.01, s + 0.01, 0, s * 0.4, 0));
     g.add(mesh(r.loop, r.ribbon, 0.6, 0.6, 0.6, 0, s * 0.8 + 0.06, 0));
     g.rotation.y = Math.random() * Math.PI;
+    return g;
+  },
+  littree() {
+    const r = res(), g = new THREE.Group();
+    g.add(mesh(r.cyl, r.wood, 0.06, 0.16, 0.06, 0, 0.08, 0));
+    g.add(mesh(r.cone, r.green, 0.42, 1.1, 0.42, 0, 0.7, 0));
+    const cols = r.ornamentMats.concat([r.bulbWarm, r.bulbRed]);
+    for (let i = 0; i < 34; i++) {
+      const t = i / 34, y = 0.22 + t * 0.98, rad = 0.43 * (1 - t) + 0.03;
+      const a = t * Math.PI * 9;
+      g.add(mesh(r.sphere, cols[i % cols.length], 0.035, 0.035, 0.035, Math.cos(a) * rad, y, Math.sin(a) * rad));
+    }
+    const s = new THREE.Mesh(r.starGeo, r.starMat);
+    s.scale.setScalar(0.42);
+    s.position.y = 1.3;
+    g.add(s);
+    const h = new THREE.Sprite(r.halo);
+    h.scale.setScalar(0.7);
+    h.position.y = 1.3;
+    g.add(h);
+    return g;
+  },
+  neontree() {
+    const r = res(), g = new THREE.Group();
+    r.neonGreen ??= new THREE.MeshBasicMaterial({ color: hdr(0x5fff8a, 2.4) });
+    // Zig-zag outline of a three-tier pine, plus its trunk.
+    const P = [[-0.12, 0], [-0.12, 0.18], [-0.5, 0.18], [-0.24, 0.52], [-0.4, 0.52], [-0.17, 0.86], [-0.3, 0.86], [0, 1.3],
+      [0.3, 0.86], [0.17, 0.86], [0.4, 0.52], [0.24, 0.52], [0.5, 0.18], [0.12, 0.18], [0.12, 0]];
+    const pts = P.map(([x, y]) => new THREE.Vector3(x, y + 0.04, 0));
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.05);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 120, 0.028, 6, false), r.neonGreen));
+    const h = new THREE.Sprite(r.halo);
+    h.scale.setScalar(1.2);
+    h.position.y = 0.65;
+    g.add(h);
     return g;
   },
   snowman() {

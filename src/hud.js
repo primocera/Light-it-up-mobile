@@ -1,3 +1,6 @@
+import { itemIcon } from './icons.js';
+import { posterSVG, SPOTS, MAP_W, MAP_H } from './mapart.js';
+
 const $ = (id) => document.getElementById(id);
 
 export class Hud {
@@ -80,7 +83,7 @@ export class Hud {
 
   setSlot(def) {
     if (!def) return;
-    this.el.slotIco.textContent = def.icon ?? '💡';
+    this.el.slotIco.innerHTML = itemIcon(def);
     this.el.slotName.textContent = def.name ?? '';
     this.el.slot.classList.remove('pop');
     void this.el.slot.offsetWidth;
@@ -95,7 +98,7 @@ export class Hud {
     for (const it of items) {
       const b = document.createElement('button');
       b.className = `pick${it.id === selectedId ? ' on' : ''}`;
-      b.innerHTML = `<b>${it.icon ?? '💡'}</b><span>${it.name}</span>`;
+      b.innerHTML = `<b>${itemIcon(it)}</b><span>${it.name}</span>`;
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         this.hidePicker();
@@ -122,92 +125,68 @@ export class Hud {
   }
 
   /**
-   * Full-screen town map. Towns sit on a winding snowy path that climbs the
-   * screen (town 1 at the bottom).
+   * Poster map of the town. Each neighbourhood is a cluster of cabins: grey
+   * when locked, glowing once its cheer meter is full. Tap one, then Travel.
    */
-  showMap({ levels, current = 0, maxUnlocked = 0, completed = {}, cheer = {} }, onTravel) {
+  showMap({ levels, current = 0, maxUnlocked = 0, completed = {}, cheer = {}, townName = 'Bellflower' }, onTravel) {
     const m = this.el.map;
-    const n = levels.length;
-    const rowH = 150;
-    const H = Math.max(n * rowH + 120, 600);
-    const W = 360;
-    // Node positions: zig-zag up the path.
-    const pts = levels.map((_, i) => ({
-      x: W / 2 + Math.sin(i * 1.9 + 0.4) * 105,
-      y: H - 90 - i * rowH,
-    }));
-    let d = `M${pts[0].x} ${H + 20}`;
-    pts.forEach((p, i) => {
-      const prev = i ? pts[i - 1] : { x: pts[0].x, y: H + 20 };
-      const my = (prev.y + p.y) / 2;
-      d += ` C${prev.x} ${my} ${p.x} ${my} ${p.x} ${p.y}`;
-    });
-    const last = pts[n - 1];
-    d += ` C${last.x} ${last.y - 60} ${W / 2} ${last.y - 60} ${W / 2} ${last.y - 120}`;
+    const states = levels.map((_, i) => (i > maxUnlocked ? 'locked' : completed[i] ? 'done' : 'open'));
+    let pick = current;
 
-    // Decorative pines + snow mounds scattered around the path.
-    let deco = '';
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    for (let i = 0; i < n * 7; i++) {
-      const x = rnd() * W, y = rnd() * H;
-      const near = pts.some((p) => Math.hypot(p.x - x, p.y - y) < 62);
-      if (near) continue;
-      const s = 0.6 + rnd() * 0.8;
-      deco += `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${s.toFixed(2)})" class="m-pine"><path d="M0 -26 L13 0 L-13 0Z"/><path d="M0 -16 L16 10 L-16 10Z"/><rect x="-2.5" y="10" width="5" height="6"/><path class="cap" d="M0 -26 L5 -16 L-5 -16Z"/></g>`;
-    }
-
-    const nodes = levels.map((lv, i) => {
-      const p = pts[i];
-      const locked = i > maxUnlocked;
-      const done = !!completed[i];
-      const here = i === current;
-      const c = Math.round((cheer[i] ?? (done ? 1 : 0)) * 100);
-      const cls = ['m-node', locked ? 'locked' : '', done ? 'done' : '', here ? 'here' : ''].join(' ');
-      const prevName = i > 0 ? levels[i - 1].name : '';
-      const label = locked
-        ? `<span class="m-lock">🔒 Fill the cheer meter in ${prevName} to unlock</span>`
-        : `<span class="m-sub">${done ? '✨ Glowing' : `Cheer ${c}%`}</span>`;
-      const side = p.x > W / 2 ? 'left' : 'right';
-      return `<button class="${cls}" data-town="${i}" style="left:${(p.x / W) * 100}%;top:${p.y}px" ${locked ? 'aria-disabled="true"' : ''}>
-        <span class="m-dot"><span class="m-house">${locked ? '🔒' : done ? '🏡' : '🏠'}</span>${here ? '<span class="m-me" title="You are here">🦦</span>' : ''}</span>
-        <span class="m-card ${side}"><b>${i + 1}. ${lv.name}</b>${label}</span>
+    const pins = levels.map((lv, i) => {
+      const [x, y] = SPOTS[i] ?? [500, 340];
+      const st = states[i];
+      const c = Math.round((cheer[i] ?? (st === 'done' ? 1 : 0)) * 100);
+      const sub = st === 'locked' ? '🔒 Locked' : st === 'done' ? '✨ Lit up' : `Cheer ${c}%`;
+      return `<button class="mp-pin ${st}${i === current ? ' here' : ''}" data-town="${i}" style="left:${(x / MAP_W) * 100}%;top:${(y / MAP_H) * 100}%" aria-label="${lv.name}">
+        ${i === current ? '<span class="mp-me">🦦</span>' : ''}
+        <span class="mp-label"><b>${lv.name}</b><small>${sub}</small></span>
       </button>`;
     }).join('');
 
     m.innerHTML = `
-      <div class="map-head">
-        <h2>Town Map</h2>
-        <button class="x-btn" data-close aria-label="Close map">✕</button>
-      </div>
-      <div class="map-scroll">
-        <div class="map-world" style="height:${H}px">
-          <svg class="map-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">
-            ${deco}
-            <path class="m-path-edge" d="${d}"/>
-            <path class="m-path" d="${d}"/>
-          </svg>
-          ${nodes}
-        </div>
-      </div>
-      <p class="map-hint">Light up each town to fill its cheer meter, then head up the road to the next one.</p>`;
+      <button class="mp-x" data-close aria-label="Close map">✕</button>
+      <div class="mp-scroll"><div class="mp-poster">${posterSVG(states, townName)}${pins}</div></div>
+      <div class="mp-bar"></div>`;
     m.hidden = false;
+
+    const bar = m.querySelector('.mp-bar');
+    const render = () => {
+      const i = pick, st = states[i], lv = levels[i];
+      m.querySelectorAll('.mp-pin').forEach((b) => b.classList.toggle('sel', +b.dataset.town === i));
+      let act, info;
+      if (i === current) {
+        info = 'You are here';
+        act = '<button class="mp-go" data-back>Back to town</button>';
+      } else if (st === 'locked') {
+        info = `Fill the cheer meter in ${levels[i - 1]?.name ?? 'the last neighbourhood'} to unlock`;
+        act = '<button class="mp-go" disabled>Locked</button>';
+      } else {
+        info = st === 'done' ? 'All lit up!' : `Cheer ${Math.round((cheer[i] ?? 0) * 100)}%`;
+        act = '<button class="mp-go go" data-go>Travel</button>';
+      }
+      bar.innerHTML = `<div class="mp-info"><b>${lv.name}</b><span>${info}</span></div>${act}`;
+      bar.querySelector('[data-back]')?.addEventListener('click', () => this.hideMap());
+      bar.querySelector('[data-go]')?.addEventListener('click', () => { this.hideMap(); onTravel?.(i); });
+    };
+    render();
+
     m.querySelector('[data-close]').addEventListener('click', () => this.hideMap());
     m.querySelectorAll('[data-town]').forEach((b) => b.addEventListener('click', () => {
-      const i = +b.dataset.town;
-      if (i > maxUnlocked) {
+      pick = +b.dataset.town;
+      if (states[pick] === 'locked') {
         b.classList.remove('shake');
         void b.offsetWidth;
         b.classList.add('shake');
-        return;
       }
-      this.hideMap();
-      onTravel?.(i);
+      render();
     }));
-    // Scroll so the current town is in view.
-    const scroller = m.querySelector('.map-scroll');
+    // In portrait the poster is wider than the screen: centre the current spot.
+    const scroller = m.querySelector('.mp-scroll');
     requestAnimationFrame(() => {
-      scroller.scrollTop = Math.max(0, pts[current].y - scroller.clientHeight * 0.6);
+      const poster = m.querySelector('.mp-poster');
+      const [x] = SPOTS[current] ?? [500];
+      scroller.scrollLeft = Math.max(0, (x / MAP_W) * poster.clientWidth - scroller.clientWidth / 2);
     });
   }
 
@@ -225,8 +204,10 @@ export class Hud {
     this._toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
-  modal(html, actions = [], { dismissable = true } = {}) {
+  modal(html, actions = [], { dismissable = true, cls = '' } = {}) {
     this._dismissable = dismissable;
+    this.el.card.className = `card${cls ? ` ${cls}` : ''}`;
+    this.el.modal.classList.toggle('shop-open', cls === 'hw');
     this.el.card.innerHTML = html;
     if (actions.length) {
       const row = document.createElement('div');
