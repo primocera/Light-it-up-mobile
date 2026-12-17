@@ -18,7 +18,7 @@ const C = {
   collar: 0xf4f2ee,
   ink: 0x15100c,
   pink: 0xe8a0a0,
-  wire: 0x2f6b33,
+  wire: 0x111114,
 };
 
 const std = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });

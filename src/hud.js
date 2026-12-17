@@ -208,6 +208,16 @@ export class Hud {
 
   get mapOpen() { return !this.el.map.hidden; }
 
+  /** Quick white slash streak along a swipe path. */
+  slash(path) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'slash');
+    svg.setAttribute('viewBox', `0 0 ${innerWidth} ${innerHeight}`);
+    svg.innerHTML = `<polyline points="${path.map((p) => p.join(',')).join(' ')}"/>`;
+    document.getElementById('hud').appendChild(svg);
+    setTimeout(() => svg.remove(), 380);
+  }
+
   showDecoPanel(v) { this.el.deco.hidden = !v; }
 
   toast(msg, ms = 2200) {

@@ -40,7 +40,7 @@ function strandIcon(def) {
     }
   }
   const glow = `<g filter="url(#${id})" opacity="0.8">${bulbs}</g>`;
-  const wireSvg = `<path d="${wire}" fill="none" stroke="#2f8a3a" stroke-width="4.5" stroke-linecap="round"/>`;
+  const wireSvg = `<path d="${wire}" fill="none" stroke="#17171c" stroke-width="4.5" stroke-linecap="round"/>`;
   return frame(def, id, `${glow}${wireSvg}${bulbs}`, '');
 }
 

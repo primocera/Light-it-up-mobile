@@ -146,6 +146,7 @@ export const sfx = {
   jump() { tone(330, 0.16, { type: 'triangle', gain: 0.07, slideTo: 620 }); },
   land(k = 0.5) { tone(140, 0.12, { type: 'sine', gain: 0.06 + 0.08 * k, slideTo: 80 }); buzz(12); },
   tension(t) { tone(500 + t * 500, 0.06, { type: 'triangle', gain: 0.035 }); },
+  snip() { tone(2400, 0.05, { type: 'square', gain: 0.03, slideTo: 1200 }); tone(1800, 0.06, { type: 'square', gain: 0.025, when: 0.06, slideTo: 900 }); buzz(15); },
   tap() { tone(980, 0.05, { type: 'triangle', gain: 0.04 }); },
   denied() { tone(190, 0.18, { type: 'sawtooth', gain: 0.04 }); buzz(30); },
   undo() { tone(500, 0.12, { type: 'triangle', gain: 0.06, slideTo: 300 }); },

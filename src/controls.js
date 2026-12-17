@@ -8,9 +8,11 @@ const JOY_MAX = 56;
  * Desktop: WASD / arrows to walk, drag to look, click to toss.
  */
 export class TouchControls {
-  constructor(canvas, { onTap, onLook, onFirstInput, joy, knob }) {
+  constructor(canvas, { onTap, onLook, onFirstInput, onFlickUp, onSlash, joy, knob }) {
     this.canvas = canvas;
     this.onTap = onTap;
+    this.onFlickUp = onFlickUp; // quick upward flick → jump
+    this.onSlash = onSlash; // fast swipe → (screen path) → true if it cut something
     this.onLook = onLook;
     this.onFirstInput = onFirstInput;
     this.joyEl = joy;
@@ -51,6 +53,7 @@ export class TouchControls {
     }
     this.roles.set(e.pointerId, {
       type: 'look', touch, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), tap: true,
+      path: [[e.clientX, e.clientY]], lookX: 0, lookY: 0,
     });
   }
 
@@ -69,22 +72,45 @@ export class TouchControls {
     const dx = e.clientX - r.x, dy = e.clientY - r.y;
     r.x = e.clientX;
     r.y = e.clientY;
+    if (r.path.length < 64) r.path.push([e.clientX, e.clientY]);
     if (r.tap && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) > 10) r.tap = false;
-    if (!r.tap) this.onLook(dx, dy, r.touch);
+    if (!r.tap) {
+      this.onLook(dx, dy, r.touch);
+      r.lookX += dx;
+      r.lookY += dy;
+    }
   }
 
   _up(e, real) {
     const r = this.roles.get(e.pointerId);
     this.roles.delete(e.pointerId);
     if (!r) return;
+    const dt = performance.now() - r.t;
     if (r.type === 'joy') {
       this.joyId = null;
       this.move.set(0, 0);
       this.joyEl.classList.remove('active');
-      if (real && r.tap && performance.now() - r.t < 300) this.onTap(e.clientX, e.clientY);
+      if (real && r.tap && dt < 300) this.onTap(e.clientX, e.clientY);
+      // Quick flick up on the stick also hops.
+      else if (real && dt < 260 && e.clientY - r.cy < -40) this.onFlickUp?.();
       return;
     }
-    if (real && r.tap && performance.now() - r.t < 400) this.onTap(e.clientX, e.clientY);
+    if (!real) return;
+    if (r.tap && dt < 400) { this.onTap(e.clientX, e.clientY); return; }
+    if (r.tap || !r.touch) return;
+    // Gestures: a fast swipe across a rope cuts it; a quick flick up jumps.
+    // Either way the camera nudge the swipe caused is put back.
+    const ddx = e.clientX - r.sx, ddy = e.clientY - r.sy;
+    const len = Math.hypot(ddx, ddy);
+    const fast = dt < 320 && len > 55 && len / dt > 0.35;
+    if (!fast) return;
+    r.path.push([e.clientX, e.clientY]);
+    let used = !!this.onSlash?.(r.path);
+    if (!used && ddy < -60 && Math.abs(ddx) < Math.abs(ddy) * 0.7) {
+      this.onFlickUp?.();
+      used = true;
+    }
+    if (used) this.onLook(-r.lookX, -r.lookY, r.touch);
   }
 
   reset() {

@@ -22,26 +22,102 @@ export const MAX_THROW = 13; // paw → target
 export const MAX_SPAN = 9; // hook → hook
 const MAX_TAIL = 18; // walk further than this from the last hook and the strand drops
 
+// Every light type has its own personality (style.fx): breathing warm whites,
+// twinkling blues, LED sparkle, candle flicker, chase, alternating blink,
+// dripping icicles... Shared by the bulbs and their halos so both match.
+export const FX = { steady: 0, twinkle: 1, chase: 2, alternate: 3, candle: 4, breathe: 5, drip: 6, sparkle: 7, buzz: 0 };
+const FX_GLSL = /* glsl */ `
+float fxBright(float mode, float idx, float t) {
+  float h = fract(sin(idx * 12.9898 + 4.1) * 43758.5453);
+  if (mode < 0.5) return 0.92 + 0.08 * sin(t * 2.3 + idx * 1.7);
+  if (mode < 1.5) { float sp = pow(max(0.0, sin(t * (0.7 + h * 1.3) + h * 50.0)), 14.0); return 0.62 + sp * 1.1; }
+  if (mode < 2.5) { float w = 0.5 + 0.5 * sin(idx * 0.85 - t * 6.0); return 0.22 + pow(w, 3.0) * 1.25; }
+  if (mode < 3.5) { float ph = mod(idx, 2.0); float w = 0.5 + 0.5 * sin(t * 2.6 + ph * 3.14159); return 0.1 + 1.1 * smoothstep(0.15, 0.85, w); }
+  if (mode < 4.5) { float n = sin(t * 7.0 + h * 20.0) * sin(t * 13.3 + h * 7.0) * sin(t * 3.1 + h * 3.0); return 0.84 + 0.28 * n + 0.05 * sin(t * 23.0 + h * 9.0); }
+  if (mode < 5.5) return 0.5 + 0.5 * (0.5 + 0.5 * sin(t * 1.1 + idx * 0.18));
+  if (mode < 6.5) return 0.4 + 1.05 * pow(0.5 + 0.5 * sin(t * 3.6 - idx * 2.1 + h * 4.0), 5.0);
+  float sp = pow(max(0.0, sin(t * (2.6 + h * 3.5) + h * 60.0)), 26.0);
+  return 0.8 + sp * 1.6;
+}`;
+
 const VERT = /* glsl */ `
 uniform float uTime;
+attribute float aSock;
+attribute vec2 aFx;
 varying vec3 vColor;
+varying vec3 vN;
+varying vec3 vV;
+varying float vSock;
+${FX_GLSL}
 void main() {
   vec3 c = vec3(1.0);
   #ifdef USE_INSTANCING_COLOR
     c = instanceColor;
   #endif
-  float id = float(gl_InstanceID);
-  vColor = c * (0.9 + 0.1 * sin(uTime * 2.3 + id * 1.7));
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vColor = c * fxBright(aFx.x, aFx.y, uTime);
+  vSock = aSock;
+  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vN = normalize(mat3(modelViewMatrix * instanceMatrix) * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */ `
 uniform float uBoost;
 varying vec3 vColor;
+varying vec3 vN;
+varying vec3 vV;
+varying float vSock;
 void main() {
-  gl_FragColor = vec4(vColor * uBoost, 1.0);
+  // Glass bulb: hot filament core facing you, saturated colour at the rim.
+  float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
+  float core = pow(ndv, 3.0);
+  vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
+  vec3 sock = vec3(0.02, 0.02, 0.025);
+  gl_FragColor = vec4(mix(glass, sock, vSock), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+const HALO_VERT = /* glsl */ `
+uniform float uTime;
+uniform float uScale;
+uniform float uSize;
+attribute vec3 color;
+attribute vec2 aFx;
+varying vec3 vColor;
+${FX_GLSL}
+void main() {
+  vColor = color * fxBright(aFx.x, aFx.y, uTime);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_PointSize = uSize * uScale / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const HALO_FRAG = /* glsl */ `
+uniform float uOpacity;
+varying vec3 vColor;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float a = pow(max(0.0, 1.0 - r), 2.4);
+  gl_FragColor = vec4(vColor * a * uOpacity, 1.0);
+}`;
+
+// Bulb shapes: [width, length] multipliers on the C7 teardrop.
+const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3] };
+
+/** C7-style bulb: socket at the top (y=0), glass teardrop hanging below to y≈-2.3. */
+function bulbGeometry() {
+  const prof = [
+    [0.0, 0.0], [0.42, 0.0], [0.45, -0.45], [0.55, -0.6], [0.85, -1.0], [1.0, -1.35],
+    [0.95, -1.7], [0.7, -2.0], [0.35, -2.25], [0.0, -2.32],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(prof, 10);
+  const pos = g.attributes.position;
+  const sock = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) sock[i] = pos.getY(i) > -0.52 ? 1 : 0;
+  g.setAttribute('aSock', new THREE.BufferAttribute(sock, 1));
+  g.computeVertexNormals();
+  return g;
+}
 
 const _d = new THREE.Vector3();
 const _v = new THREE.Vector3();
@@ -133,14 +209,35 @@ export class StrandSystem {
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
-    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), this.material, capacity);
+    this.mesh = new THREE.InstancedMesh(bulbGeometry(), this.material, capacity);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.fx = new Float32Array(capacity * 2);
+    this.mesh.geometry.setAttribute('aFx', new THREE.InstancedBufferAttribute(this.fx, 2).setUsage(THREE.DynamicDrawUsage));
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
 
-    this.wireMat = new LineMaterial({ color: 0x3d8a3a, linewidth: 0.022, worldUnits: true });
+    // Soft additive halo around every bulb: the glow reads even without bloom.
+    this.haloPos = new Float32Array(capacity * 3);
+    this.haloCol = new Float32Array(capacity * 3);
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.BufferAttribute(this.haloPos, 3).setUsage(THREE.DynamicDrawUsage));
+    hg.setAttribute('color', new THREE.BufferAttribute(this.haloCol, 3).setUsage(THREE.DynamicDrawUsage));
+    hg.setAttribute('aFx', new THREE.BufferAttribute(this.fx, 2).setUsage(THREE.DynamicDrawUsage));
+    this.renderer = renderer;
+    this.haloMat = new THREE.ShaderMaterial({
+      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.6 }, uOpacity: { value: 0.55 } },
+      vertexShader: HALO_VERT, fragmentShader: HALO_FRAG,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.halos = new THREE.Points(hg, this.haloMat);
+    this.halos.frustumCulled = false;
+    this.halos.renderOrder = 2;
+    scene.add(this.halos);
+    this.falling = []; // cut sections dropping to the snow before they vanish
+
+    this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.024, worldUnits: true });
     this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.11, worldUnits: true });
     this.neonMats = new Map();
     const size = renderer.getSize(new THREE.Vector2());
@@ -151,6 +248,7 @@ export class StrandSystem {
 
   setResolution(w, h) {
     this.wireMat.resolution.set(w, h);
+    if (this.haloMat) this.haloMat.uniforms.uScale.value = (h * this.renderer.getPixelRatio()) / 2;
     this.garlandMat.resolution.set(w, h);
     for (const m of this.neonMats.values()) m.resolution.set(w, h);
     this._res = [w, h];
@@ -263,6 +361,41 @@ export class StrandSystem {
       sec.cover.push(p);
     }
     return n;
+  }
+
+  /** Slash through the rope in your paws: it drops and the strand ends. */
+  cutTail() {
+    if (!this.tail) { const had = !!this.anchor; this.endChain(); return had; }
+    this._drop(this.tail);
+    this.tail = null;
+    this.anchor = null;
+    return true;
+  }
+
+  /** Slash through a hung span: it falls off the roof. */
+  cutSection(sec) {
+    const i = this.placed.indexOf(sec);
+    if (i < 0) return false;
+    this.placed.splice(i, 1);
+    this._drop(sec);
+    return true;
+  }
+
+  /** Unhook both ends; it tumbles to the snow and disappears a moment later. */
+  _drop(sec) {
+    const r = sec.rope;
+    r.pin.fill(0);
+    for (let k = 0; k <= r.n; k++) r.prev[k].y -= 0.01; // a little downward kick
+    sec.dropT = 0;
+    this.falling.push(sec);
+  }
+
+  /** Every rope currently drawn (for hit-testing slashes): [{sec, kind}] */
+  cuttables() {
+    const out = [];
+    if (this.tail) out.push({ sec: this.tail, kind: 'tail' });
+    for (const s of this.placed) out.push({ sec: s, kind: 'span' });
+    return out;
   }
 
   endChain() {
@@ -397,6 +530,15 @@ export class StrandSystem {
   update(dt, hand) {
     this.time += dt;
     this.material.uniforms.uTime.value = this.time;
+    // Neon: steady hum with the odd stutter, like a real tube.
+    for (const [hex, m] of this.neonMats) {
+      m.userData.base ??= m.color.clone();
+      m.userData.cd = (m.userData.cd ?? 2) - dt;
+      if (m.userData.cd < 0) { m.userData.flick = 0.25; m.userData.cd = 2 + Math.random() * 5; }
+      const f = m.userData.flick > 0 ? (Math.sin(this.time * 90) > 0 ? 0.35 : 1) : 0.94 + 0.06 * Math.sin(this.time * 31 + hex);
+      m.userData.flick = (m.userData.flick ?? 0) - dt;
+      m.color.copy(m.userData.base).multiplyScalar(f);
+    }
 
     // Live tail follows the paws and pays out / reels in rope as you walk.
     if (this.tail) {
@@ -432,6 +574,7 @@ export class StrandSystem {
     if (this.tail) live.push(this.tail);
     if (f) live.push(f.sec);
     for (const s of this.placed) if (!s.settled) live.push(s);
+    for (const s of this.falling) live.push(s);
     for (let k = 0; k < steps; k++) for (const s of live) s.rope.step(STEP);
     for (const s of live) this._writeLine(s);
 
@@ -443,6 +586,12 @@ export class StrandSystem {
         s.settled = true;
         this.onSettle?.(s);
       }
+    }
+
+    for (let i = this.falling.length - 1; i >= 0; i--) {
+      const s = this.falling[i];
+      s.dropT += dt;
+      if (s.dropT > 1.3) { this._remove(s); this.falling.splice(i, 1); }
     }
 
     if (f && f.t >= 1) {
@@ -457,36 +606,60 @@ export class StrandSystem {
   _writeBulbs() {
     const m = this.mesh.instanceMatrix.array;
     const c = this.mesh.instanceColor.array;
+    const hp = this.haloPos, hc = this.haloCol;
     let k = 0;
-    const put = (sec, n, base) => {
+    const put = (sec, n, base, fade = 1) => {
       const st = sec.style;
       if (st.neon) return;
-      const s = st.bulb * 0.5; // small bulbs, like the real strands
+      const s = st.bulb * 0.42; // bulb radius; the teardrop is ~2.3x that long
+      const [sw, sl] = SHAPES[st.shape ?? 'c7'];
+      const mode = FX[st.fx ?? 'steady'];
       for (let i = 0; i < n && k < this.capacity; i++) {
         sec.rope.at((i + 0.5) / n, _p);
         const drops = st.icicle ? 1 + ((base + i) * 7 + 3) % 3 : 0;
         for (let d = 0; d <= drops && k < this.capacity; d++) {
           const j = k * 16;
-          const sc = d ? s * (0.9 - d * 0.12) : s;
-          m[j] = sc; m[j + 1] = 0; m[j + 2] = 0; m[j + 3] = 0;
-          m[j + 4] = 0; m[j + 5] = sc; m[j + 6] = 0; m[j + 7] = 0;
-          m[j + 8] = 0; m[j + 9] = 0; m[j + 10] = sc; m[j + 11] = 0;
-          m[j + 12] = _p.x; m[j + 13] = _p.y - s * 0.9 - d * 0.13; m[j + 14] = _p.z; m[j + 15] = 1;
+          const sc = d ? s * (0.85 - d * 0.1) : s;
+          const y = _p.y - d * s * 2.4 * sl;
+          m[j] = sc * sw; m[j + 1] = 0; m[j + 2] = 0; m[j + 3] = 0;
+          m[j + 4] = 0; m[j + 5] = sc * sl; m[j + 6] = 0; m[j + 7] = 0;
+          m[j + 8] = 0; m[j + 9] = 0; m[j + 10] = sc * sw; m[j + 11] = 0;
+          this.fx[k * 2] = mode;
+          this.fx[k * 2 + 1] = mode === 6 ? (base + i) * 0.37 + d : base + i;
+          m[j + 12] = _p.x; m[j + 13] = y; m[j + 14] = _p.z; m[j + 15] = 1;
           const col = st.colors[(base + i + d) % st.colors.length];
-          c[k * 3] = ((col >> 16) & 255) / 255;
-          c[k * 3 + 1] = ((col >> 8) & 255) / 255;
-          c[k * 3 + 2] = (col & 255) / 255;
+          const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255;
+          c[k * 3] = r * fade; c[k * 3 + 1] = g * fade; c[k * 3 + 2] = b * fade;
+          hp[k * 3] = _p.x; hp[k * 3 + 1] = y - sc * 1.3 * sl; hp[k * 3 + 2] = _p.z;
+          hc[k * 3] = r * fade; hc[k * 3 + 1] = g * fade; hc[k * 3 + 2] = b * fade;
           k++;
         }
       }
     };
     for (const s of this.placed) put(s, s.cover.length, s.colorBase);
+    for (const s of this.falling) put(s, Math.max(1, s.cover.length || this._bulbsFor(s.rope.length(), s.style)), s.colorBase, Math.max(0, 1 - s.dropT / 1.3));
     const live = this.flying?.sec ?? null;
     if (live) put(live, this._bulbsFor(live.rope.length(), live.style), this.colorCursor);
     if (this.tail) put(this.tail, this._bulbsFor(this.tail.rope.length(), this.tail.style), this.colorCursor);
     this.mesh.count = k;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.geometry.attributes.aFx.needsUpdate = true;
+    const hgeo = this.halos.geometry;
+    hgeo.setDrawRange(0, k);
+    hgeo.attributes.position.needsUpdate = true;
+    hgeo.attributes.color.needsUpdate = true;
+    hgeo.attributes.aFx.needsUpdate = true;
+  }
+
+  /** Light sources for the colour-spill lights: one per hung span. */
+  glowSources(out = []) {
+    for (const s of this.placed) {
+      if (s.style.neon) { out.push({ pos: s.rope.at(0.5, new THREE.Vector3()), color: s.style.colors[0], n: s.cover.length }); continue; }
+      out.push({ pos: s.rope.at(0.5, new THREE.Vector3()), colors: s.style.colors, n: s.cover.length });
+    }
+    if (this.tail) out.push({ pos: this.tail.rope.at(0.5, new THREE.Vector3()), colors: this.tail.style.colors, n: 6 });
+    return out;
   }
 }
 

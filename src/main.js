@@ -4,6 +4,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { LightPool } from './glow.js';
 
 import { LEVELS, TOWN_NAME } from './levels.js';
 import { buildLevel } from './town.js';
@@ -42,23 +44,40 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
 scene.add(camera);
-const atmosphere = setupAtmosphere(scene);
+const atmosphere = setupAtmosphere(scene, renderer);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 // Only HDR bulbs cross the threshold; the bright snow must not bloom.
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.45, 0.95);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 1.05, 0.55, 0.9);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// Soft vignette + a touch of warmth in the highlights, like a holiday postcard.
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+      c.rgb += vec3(0.05, 0.025, -0.02) * smoothstep(0.55, 1.0, l);
+      vec2 d = vUv - 0.5;
+      c.rgb *= 1.0 - smoothstep(0.38, 0.85, length(d * vec2(1.15, 1.0))) * 0.42;
+      gl_FragColor = c;
+    }`,
+}));
 
 const snow = new Snowfall(scene);
 const strands = new StrandSystem(scene, renderer);
 const placer = new Placer(scene);
+const spill = new LightPool(scene, 6);
 const hud = new Hud();
 const player = new Player(camera, scene);
 const controls = new TouchControls(canvas, {
   onTap: (x, y) => handleTap(x, y),
   onLook: (dx, dy, touch) => player.look(dx, dy, touch),
+  onFlickUp: () => doJump(),
+  onSlash: (path) => trySlash(path),
   onFirstInput: unlockAudio,
   joy: document.getElementById('joy'),
   knob: document.getElementById('joy-knob'),
@@ -66,7 +85,8 @@ const controls = new TouchControls(canvas, {
 
 function applyFx() {
   const high = save.fx === 'high';
-  strands.setBoost(high ? 2.6 : 1.8);
+  strands.setBoost(high ? 2.2 : 1.7);
+  spill.setActive(high ? 6 : 3);
   snow.setDensity(high ? 1 : 0.5);
 }
 applyFx();
@@ -348,7 +368,7 @@ strands.onArrive = ({ mode, section }) => {
     return;
   }
   sfx.toss();
-  if (hintStage === 1) { hud.toast('Keep tossing along the edge. Tap the last hook again to finish', 2600); hintStage = 2; }
+  if (hintStage === 1) { hud.toast(TOUCH ? 'Keep tossing along the edge. Slash across the rope to cut it' : 'Keep tossing along the edge. R or tap the last hook to finish', 2800); hintStage = 2; }
   onLightsAdded(section.cover, 0.6);
 };
 strands.onSettle = () => sfx.settle();
@@ -541,6 +561,67 @@ canvas.addEventListener('wheel', (e) => {
   sfx.tension(t);
 }, { passive: false });
 
+// ---------------------------------------------------------------------------
+// Slash to cut: a fast swipe whose path crosses a rope on screen.
+// ---------------------------------------------------------------------------
+const _sp = new THREE.Vector3();
+function toScreen(v) {
+  _sp.copy(v).project(camera);
+  if (_sp.z > 1) return null;
+  return [(_sp.x + 1) / 2 * innerWidth, (1 - _sp.y) / 2 * innerHeight];
+}
+function segHit(a, b, c, d) {
+  const d1 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const d2 = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]);
+  const d3 = (d[0] - c[0]) * (a[1] - c[1]) - (d[1] - c[1]) * (a[0] - c[0]);
+  const d4 = (d[0] - c[0]) * (b[1] - c[1]) - (d[1] - c[1]) * (b[0] - c[0]);
+  return d1 * d2 <= 0 && d3 * d4 <= 0 && (d1 !== 0 || d2 !== 0);
+}
+function trySlash(path) {
+  if (!level || hud.modalOpen || strands.busy) return false;
+  for (const { sec, kind } of strands.cuttables()) {
+    const pts = sec.rope.pos.map(toScreen);
+    for (let i = 0; i < pts.length - 1; i++) {
+      if (!pts[i] || !pts[i + 1]) continue;
+      for (let j = 0; j < path.length - 1; j++) {
+        if (!segHit(path[j], path[j + 1], pts[i], pts[i + 1])) continue;
+        hud.slash(path);
+        sfx.snip();
+        if (kind === 'tail') {
+          strands.cutTail();
+          hud.toast('Snip! Strand finished', 1000);
+        } else {
+          strands.cutSection(sec);
+          recomputeCoverage();
+          hud.toast('Snip! That span fell off', 1100);
+        }
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Colour spill from the strands and lit lamps nearest the player.
+const _glowSrc = [];
+function updateSpill(dt) {
+  _glowSrc.length = 0;
+  strands.glowSources(_glowSrc);
+  // Hang each light a little in front of and below its strand (toward you),
+  // so it washes the wall and snow instead of burning a spot into the eave.
+  for (const g of _glowSrc) {
+    const dx = player.pos.x - g.pos.x, dz = player.pos.z - g.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    g.pos.set(g.pos.x + (dx / d) * 1.1, g.pos.y - 0.6, g.pos.z + (dz / d) * 1.1);
+  }
+  for (const lm of level?.landmarks ?? []) {
+    if (lm.lit && lm.kind === 'lamp') _glowSrc.push({ pos: lm.segments[1][0], color: 0xffc27a, strength: 5 });
+  }
+  spill.update(dt, player.pos, _glowSrc);
+  // Halos bloom out more as it gets dark.
+  strands.haloMat.uniforms.uOpacity.value = 0.42 + 0.3 * atmosphere.night;
+}
+
 function doJump() {
   if (player.jump()) sfx.jump();
 }
@@ -603,8 +684,9 @@ function showIntro() {
        <li><b>Left thumb</b>: walk (WASD on desktop). <b>Drag</b>: look around.</li>
        <li>Aim at a <b>roof edge</b> and <b>TOSS</b> (or tap it) to hook your lights.</li>
        <li>Keep tossing along the edge — the strand stays in your paws and hangs between hooks.</li>
-       <li>Walk into a <b>rock</b> or <b>car</b> to hop up on it and get closer to the roofs (Space jumps on PC). Lamp posts and cars can be decorated too.</li>
-       <li>Tap the <b>last hook again</b> to finish a strand.</li>
+       <li><b>Flick up</b> to jump (Space on PC). Walking into a rock or car hops onto it.</li>
+       <li><b>Slash across a rope</b> to cut it: the one in your paws ends the strand, a hung one falls off.</li>
+       <li>Lamp posts and parked cars can be decorated too.</li>
        <li>PC: <b>scroll wheel</b> pulls the rope tighter or looser, <b>R</b> cuts the strand, <b>V</b> switches to first person, <b>F</b> or click tosses.</li>
        <li>Fill the <b>cheer meter</b> to unlock the next town on the <b>map</b>.</li>
        <li>Lit houses pay <b><i class="coin"></i> coins</b>. Spend them at the <b>merchant's cart</b> on new lights.</li>
@@ -643,6 +725,7 @@ function frame() {
     if (pendingToss.t <= 0) releaseToss();
   }
   strands.update(dt, player.handWorld(_hand));
+  updateSpill(dt);
   const holding = !!strands.anchor || strands.busy;
   if (holding !== lastHolding) { lastHolding = holding; document.body.classList.toggle('has-strand', holding); }
   updateProjectiles(dt);
@@ -676,7 +759,9 @@ if (!save.seenIntro) showIntro();
 renderer.setAnimationLoop(frame);
 
 if (import.meta.env.DEV) {
-  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip };
+  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash };
+  const nq = new URLSearchParams(location.search).get('night');
+  if (nq !== null) atmosphere.setNight(+nq);
 }
 
 // Dev-only smoke test: /?autotest walks up to house 1 and strings its front eave.
