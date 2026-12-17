@@ -348,3 +348,29 @@ i.coin {
 @media (min-width: 900px) {
   .hotbar { max-width: 900px; align-self: center; width: 100%; }
 }
+
+/* Merchant */
+.shop-btn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hotbar-h) + 44px + var(--safe-b));
+  transform: translateX(-50%);
+  border-radius: 999px;
+  padding: 12px 22px;
+  font-weight: 800;
+  font-size: 16px;
+  color: #2a1600;
+  border: none;
+  background: linear-gradient(180deg, #ffe2a6, #ffb24a);
+  box-shadow: 0 0 22px rgba(255, 170, 70, 0.6);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.shop-btn[hidden] { display: none; }
+@keyframes pulse { 50% { box-shadow: 0 0 34px rgba(255, 190, 90, 0.95); } }
+.shop-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.shop-item .ico { font-size: 24px; width: 40px; text-align: center; }
+.shop-item .info { flex: 1; min-width: 0; }
+.shop-item .name { font-weight: 700; }
+.shop-item .dots { display: flex; gap: 4px; margin-top: 4px; }
+.shop-item .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; box-shadow: 0 0 6px currentColor; }
+.shop-item button { min-width: 86px; }

@@ -1,11 +1,12 @@
 // Level layouts. Houses with `face: [x, z]` turn their front door toward that point.
-// Coins are [x, y, z] (y≈1 = walk into them, higher = tap them). Spawn is [x, z, yaw].
+// Coins are [x, y, z] (y≈1 = walk into them, higher = tap them). Spawn is [x, z, yaw]. Merchant is [x, z, rotY].
 
 export const LEVELS = [
   {
     name: 'Maple Lane',
     subtitle: 'Light up 3 cottages',
     spawn: [0, 11, 0],
+    merchant: [6, 8, -0.9],
     roads: [{ x: 0, z: 4.6, w: 40, l: 2.6 }],
     houses: [
       { name: 'Red Cottage', x: -7, z: -0.5, w: 4, d: 3.4, h: 2.5, color: 0xd9826a, face: [0, 14] },
@@ -21,6 +22,7 @@ export const LEVELS = [
     name: 'Hollyberry Row',
     subtitle: 'Light up 5 houses',
     spawn: [0, 10, 0],
+    merchant: [-7.5, 8, 0.9],
     roads: [{ x: 0, z: 3.8, w: 46, l: 2.8 }],
     houses: [
       { name: 'Plum House', x: -12, z: 1.5, w: 3.6, d: 3.2, h: 2.4, color: 0xb48ccf, face: [0, 10] },
@@ -38,6 +40,7 @@ export const LEVELS = [
     name: 'Town Square',
     subtitle: 'Light 4 houses and the Town Tree',
     spawn: [0, 15, 0],
+    merchant: [-5, 13, 0.6],
     roads: [
       { x: 0, z: 0, w: 8, l: 8 },
       { x: 0, z: 0, w: 46, l: 2.4 },

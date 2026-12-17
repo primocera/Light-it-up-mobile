@@ -9,7 +9,7 @@ import { LEVELS } from './levels.js';
 import { buildLevel } from './town.js';
 import { LightStrands } from './lights.js';
 import { Coins } from './coins.js';
-import { ITEMS, ITEM_BY_ID, Placer } from './items.js';
+import { ITEMS, ITEM_BY_ID, Placer, buildItemModel } from './items.js';
 import { addSky, Snowfall, SKY_HORIZON } from './weather.js';
 import { Player } from './player.js';
 import { TouchControls } from './controls.js';
@@ -54,6 +54,12 @@ composer.addPass(new OutputPass());
 
 const snow = new Snowfall(scene);
 const strands = new LightStrands(scene);
+strands.onSettle = () => sfx.settle();
+// Town's own festive lights (pre-decorated, not part of the player's undo stack).
+const townLights = new LightStrands(scene, { capacity: 4000, pointLights: 0 });
+townLights.maxLen = 30;
+const townDecor = new THREE.Group();
+scene.add(townDecor);
 const coins = new Coins(scene);
 const placer = new Placer(scene);
 const hud = new Hud();
@@ -106,6 +112,8 @@ function loadLevel(i) {
     disposeObject(level.root);
   }
   strands.clear();
+  townLights.clear();
+  townDecor.clear();
   coins.clear();
   placer.clear();
   for (const p of projectiles) scene.remove(p.mesh);
@@ -123,10 +131,84 @@ function loadLevel(i) {
   coins.spawn(def.coins);
   player.colliders = level.colliders;
   player.spawn(...def.spawn);
+  decorateTown(def);
 
   hud.setLevel(`${i + 1}. ${def.name}`);
   updateMeter();
   hud.toast(def.subtitle, 2600);
+}
+
+/** The town already has festive touches when you arrive; the houses are yours to light. */
+function decorateTown(def) {
+  const multi = ITEM_BY_ID.multi.style;
+  const warm = ITEM_BY_ID.warm.style;
+  const string = (pts, style) => {
+    townLights.endChain();
+    for (const p of pts) townLights.toss(p, style, { instant: true });
+    townLights.endChain();
+  };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  // Lights strung between neighbouring lamp posts, across the street.
+  const lamps = (def.lamps ?? []).map(([x, z]) => V(x, 2.62, z));
+  for (let i = 0; i < lamps.length - 1; i++) {
+    if (lamps[i].distanceTo(lamps[i + 1]) <= 14) string([lamps[i], lamps[i + 1]], warm);
+  }
+  if (lamps.length === 4 && def.bigTree) string([lamps[1], lamps[3]], warm);
+
+  // Spiral of lights on a few pine trees.
+  for (const [tx, tz, s = 1] of (def.trees ?? []).slice(0, 3)) {
+    const pts = [];
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18;
+      const y = (0.6 + t * 1.9) * s;
+      const r = (0.95 - t * 0.7) * s + 0.08;
+      const a = t * Math.PI * 2 * 2.5;
+      pts.push(V(tx + Math.cos(a) * r, y, tz + Math.sin(a) * r));
+    }
+    string(pts, multi);
+  }
+
+  // Merchant stall: lights around the awning + a sign.
+  const m = level.merchant;
+  if (m) {
+    string(m.posts, multi);
+    townDecor.add(makeSign('LIGHTS', m.sign));
+  }
+
+  // Wreaths on every front door.
+  for (const d of level.doors) {
+    const w = buildItemModel('wreath');
+    w.position.copy(d.pos).addScaledVector(d.normal, 0.06);
+    w.lookAt(w.position.clone().add(d.normal));
+    w.scale.setScalar(0.8);
+    townDecor.add(w);
+  }
+}
+
+function makeSign(text, pos) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(40,20,10,0.85)';
+  g.beginPath();
+  g.roundRect(4, 4, 248, 88, 20);
+  g.fill();
+  g.strokeStyle = '#ffcf7a';
+  g.lineWidth = 5;
+  g.stroke();
+  g.fillStyle = '#ffe2a6';
+  g.font = 'bold 54px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 128, 52);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(1.6, 1.6, 1.6) }));
+  s.scale.set(1.8, 0.68, 1);
+  s.position.copy(pos);
+  return s;
 }
 
 function updateMeter() {
@@ -143,7 +225,7 @@ function addCoins(n) {
 }
 
 function refreshHotbar() {
-  hud.renderHotbar(ITEMS, save.unlocked, save.selected, pickItem);
+  hud.renderHotbar(ITEMS.filter((i) => save.unlocked.includes(i.id)), save.unlocked, save.selected, pickItem);
 }
 
 function equip(id, announce = true) {
@@ -161,41 +243,64 @@ function equip(id, announce = true) {
   if (announce) {
     hud.toast(def.kind === 'strand'
       ? `${def.name}: tap a roof edge, then tap more spots to string them`
-      : def.mount === 'stand' && def.glow
-        ? `${def.name}: tap a window sill to set it there`
-        : `${def.name}: tap a wall, roof or the snow to place it`, 2400);
+      : `${def.name}: tap a wall, roof or the snow to place it`, 2400);
   }
 }
 
 function pickItem(id) {
-  const def = ITEM_BY_ID[id];
-  if (save.unlocked.includes(id)) {
-    equip(id);
-    return;
-  }
-  if (save.coins < def.cost) {
-    sfx.denied();
-    hud.toast(`${def.name} costs ${def.cost} coins — you have ${save.coins}. Grab coins around town!`);
-    return;
-  }
+  if (save.unlocked.includes(id)) equip(id);
+}
+
+// ---------------------------------------------------------------------------
+// Merchant
+// ---------------------------------------------------------------------------
+const shopBtn = document.getElementById('btn-shop');
+let nearMerchant = false;
+
+function openMerchant() {
+  const row = (it) => {
+    const owned = save.unlocked.includes(it.id);
+    const dots = it.style
+      ? `<div class="dots">${it.style.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>`
+      : '';
+    const right = owned
+      ? `<button class="btn" data-use="${it.id}">${save.selected === it.id ? 'Holding' : 'Use'}</button>`
+      : `<button class="btn primary" data-buy="${it.id}" ${save.coins < it.cost ? 'disabled' : ''}><i class="coin"></i> ${it.cost}</button>`;
+    return `<div class="shop-item"><div class="ico">${it.icon}</div><div class="info"><div class="name">${it.name}</div>${dots}</div>${right}</div>`;
+  };
   hud.modal(
-    `<h2>${def.icon} ${def.name}</h2><p>Unlock for <i class="coin"></i> <b>${def.cost}</b>? You have ${save.coins}.</p>`,
-    [
-      { label: 'Not now', onClick: () => hud.closeModal() },
-      {
-        label: 'Unlock',
-        primary: true,
-        onClick: () => {
-          save.coins -= def.cost;
-          save.unlocked.push(id);
-          hud.setCoins(save.coins);
-          sfx.lit();
-          hud.closeModal();
-          equip(id);
-        },
-      },
-    ],
+    `<h2>🛒 Light Merchant</h2>
+     <p>"Evening! Need more sparkle for the festival?" You have <i class="coin"></i> <b>${save.coins}</b>.</p>
+     <h3>String lights</h3>${ITEMS.filter((i) => i.kind === 'strand').map(row).join('')}
+     <h3>Decorations</h3>${ITEMS.filter((i) => i.kind === 'item').map(row).join('')}`,
+    [{ label: 'Bye!', onClick: () => hud.closeModal() }],
   );
+  const card = hud.el.card;
+  card.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+    const def = ITEM_BY_ID[b.dataset.buy];
+    if (save.coins < def.cost) { sfx.denied(); return; }
+    save.coins -= def.cost;
+    save.unlocked.push(def.id);
+    hud.setCoins(save.coins, true);
+    sfx.lit();
+    equip(def.id, false);
+    openMerchant();
+  }));
+  card.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => {
+    equip(b.dataset.use, false);
+    openMerchant();
+  }));
+}
+shopBtn.addEventListener('click', openMerchant);
+
+function updateMerchantProximity() {
+  const m = level?.merchant;
+  const near = !!m && Math.hypot(player.pos.x - m.pos.x, player.pos.z - m.pos.z) < 3.2;
+  if (near !== nearMerchant) {
+    nearMerchant = near;
+    shopBtn.hidden = !near;
+    if (near) sfx.anchor();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -392,7 +497,7 @@ document.getElementById('deco-panel').addEventListener('click', (e) => {
 });
 
 document.getElementById('btn-coins').addEventListener('click', () =>
-  hud.toast(`You have ${save.coins} coins. Locked items in the bar show their price.`),
+  hud.toast(`You have ${save.coins} coins. Buy new lights at the merchant's stall (look for the LIGHTS sign).`),
 );
 document.getElementById('btn-menu').addEventListener('click', openMenu);
 document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -469,8 +574,8 @@ function showIntro() {
        <li><b>Left thumb</b>: walk (WASD on desktop). <b>Drag right side</b>: look around.</li>
        <li><b>Tap</b> a glowing dotted roof edge to throw your lights and hook them there.</li>
        <li><b>Tap more spots</b> to string lights between them. ✂ finishes a strand.</li>
-       <li>Pick <b>lights, candles and decorations</b> from the bar at the bottom. Set candles on window sills!</li>
-       <li>Walk into floating <b><i class="coin"></i> coins</b> (or tap high ones) to unlock more.</li>
+       <li>You start with <b>multicolor lights</b>. Walk to the <b>merchant's stall</b> to buy more kinds.</li>
+       <li>Walk into floating <b><i class="coin"></i> coins</b> (or tap high ones) and light houses to earn more.</li>
      </ul>`,
     [{
       label: "Let's go",
@@ -529,6 +634,8 @@ function frame() {
       addCoins(1);
     }
   }
+  townLights.update(dt);
+  updateMerchantProximity();
   placer.update(dt, elapsed);
   level?.update(dt, elapsed);
   snow.update(dt, elapsed, player.pos);
@@ -561,12 +668,12 @@ if (import.meta.env.DEV && location.search.includes('autotest')) {
   hud.closeModal();
   const lm = level.landmarks[0];
   const eaves = lm.segments.slice(-6);
-  const style = ITEM_BY_ID.icicle.style;
+  const style = ITEM_BY_ID.multi.style;
   for (const p of [eaves[0][0], eaves[0][1], eaves[4][1], eaves[1][1], eaves[1][0], eaves[2][1], eaves[0][0]]) arriveStrand(p.clone(), { style });
-  player.spawn(-4.5, 5.5, 0.55);
-  const spot = level.nearestWindow(lm.segments[0][0], 2);
-  arriveItem(ITEM_BY_ID.lantern, spot.pos, new THREE.Vector3(0, 1, 0), spot);
-  arriveItem(ITEM_BY_ID.snowman, new THREE.Vector3(-5.5, 0, 3), new THREE.Vector3(0, 1, 0), null);
-  equip('pillars', false);
+  if (location.search.includes('shop')) {
+    { const mp = level.merchant.pos; const px = mp.x - 2.5, pz = mp.z + 3; player.spawn(px, pz, Math.atan2(-(mp.x - px), -(mp.z - pz))); }
+  } else {
+    player.spawn(-4.5, 5.5, 0.55);
+  }
   console.log('[autotest] lit:', level.landmarks.map((l) => `${l.name}=${l.lit} (${(l.coverage * 100) | 0}%)`).join(', '));
 }

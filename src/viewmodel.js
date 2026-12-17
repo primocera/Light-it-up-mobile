@@ -42,8 +42,8 @@ export class ViewModel {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const c = style.colors[i % style.colors.length];
-      const b = new THREE.Mesh(this.bulbGeo, new THREE.MeshBasicMaterial({ color: hdr(c, 2.2) }));
-      b.scale.setScalar(Math.min(0.03, style.bulb * 0.28));
+      const b = new THREE.Mesh(this.bulbGeo, new THREE.MeshBasicMaterial({ color: hdr(c, 1.1) }));
+      b.scale.setScalar(Math.min(0.017, style.bulb * 0.17));
       b.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.02);
       g.add(b);
       if (style.icicle && i % 2 === 0) {
@@ -53,6 +53,7 @@ export class ViewModel {
       }
     }
     g.rotation.set(-0.5, -0.5, 0.2);
+    g.scale.setScalar(0.5);
     return g;
   }
 

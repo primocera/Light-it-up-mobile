@@ -14,22 +14,16 @@ const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xff8a3b];
 
 export const ITEMS = [
   // String lights
-  { id: 'warm', kind: 'strand', name: 'Warm Lights', icon: '💡', cost: 0, style: { colors: WARM, bulb: 0.1, spacing: 0.42 } },
   { id: 'multi', kind: 'strand', name: 'Multicolor', icon: '🌈', cost: 0, style: { colors: MULTI, bulb: 0.1, spacing: 0.42 } },
+  { id: 'warm', kind: 'strand', name: 'Warm White', icon: '💡', cost: 5, style: { colors: WARM, bulb: 0.1, spacing: 0.42 } },
   { id: 'fairy', kind: 'strand', name: 'Fairy Lights', icon: '✨', cost: 6, style: { colors: [0xfff0c0, 0xffe2a0], bulb: 0.055, spacing: 0.2 } },
   { id: 'c9', kind: 'strand', name: 'Big Bulbs', icon: '🔴', cost: 10, style: { colors: MULTI, bulb: 0.17, spacing: 0.62 } },
   { id: 'icicle', kind: 'strand', name: 'Icicle Lights', icon: '🧊', cost: 12, style: { colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
   { id: 'candy', kind: 'strand', name: 'Candy Stripe', icon: '🍬', cost: 14, style: { colors: [0xff2a4a, 0xffffff], bulb: 0.1, spacing: 0.36 } },
   { id: 'garland', kind: 'strand', name: 'Pine Garland', icon: '🌲', cost: 18, style: { colors: WARM, bulb: 0.075, spacing: 0.5, garland: true } },
   { id: 'aurora', kind: 'strand', name: 'Aurora', icon: '🌌', cost: 25, style: { colors: [0x6bffb8, 0x6bd5ff, 0xb36bff, 0xff6bd5], bulb: 0.1, spacing: 0.4 } },
-  // Candles & lanterns
-  { id: 'candle', kind: 'item', name: 'Window Candle', icon: '🕯️', cost: 0, mount: 'stand', glow: true, radius: 1.0 },
-  { id: 'pillars', kind: 'item', name: 'Pillar Candles', icon: '🕯️', cost: 6, mount: 'stand', glow: true, radius: 1.1, tint: '#ffe9c4' },
-  { id: 'tapers', kind: 'item', name: 'Red Tapers', icon: '🕯️', cost: 8, mount: 'stand', glow: true, radius: 1.0, tint: '#ff6b6b' },
-  { id: 'tealights', kind: 'item', name: 'Tea Lights', icon: '🔥', cost: 6, mount: 'stand', glow: true, radius: 1.1 },
-  { id: 'lantern', kind: 'item', name: 'Lantern', icon: '🏮', cost: 10, mount: 'stand', glow: true, radius: 1.3 },
   // Decorations
-  { id: 'wreath', kind: 'item', name: 'Wreath', icon: '🌿', cost: 0, mount: 'wall', glow: true, radius: 0.8 },
+  { id: 'wreath', kind: 'item', name: 'Wreath', icon: '🌿', cost: 4, mount: 'wall', glow: true, radius: 0.8 },
   { id: 'bow', kind: 'item', name: 'Ribbon Bow', icon: '🎀', cost: 5, mount: 'wall' },
   { id: 'ornament', kind: 'item', name: 'Glow Ornament', icon: '🔮', cost: 6, mount: 'wall', glow: true, radius: 0.8 },
   { id: 'star', kind: 'item', name: 'Gold Star', icon: '⭐', cost: 12, mount: 'wall', glow: true, radius: 1.0 },

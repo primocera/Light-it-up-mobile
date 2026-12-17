@@ -217,6 +217,10 @@ function buildHouse(def, ctx) {
   for (const s of localSpots) {
     windowSpots.push({ pos: s.pos.applyMatrix4(g.matrixWorld), normal: s.normal.transformDirection(g.matrixWorld) });
   }
+  ctx.doors.push({
+    pos: V(0, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld),
+    normal: V(0, 0, 1).transformDirection(g.matrixWorld),
+  });
 
   const lm = new Landmark({ name: def.name ?? 'Cottage', segments, threshold: 0.5, reward: def.reward ?? 5 });
 
@@ -323,11 +327,71 @@ function lampPost(x, z, ctx, mats) {
   ctx.colliders.push({ type: 'circle', x, z, r: 0.15 });
 }
 
+/** Merchant's light stall: a cart with a striped awning and a shopkeeper. */
+function buildMerchant([x, z, rot], ctx, mats) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  ctx.root.add(g);
+  ctx.colliders.push({ type: 'box', x, z, rot, hw: 1.5, hd: 1.0 });
+
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a36 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x4a3122 });
+  const red = new THREE.MeshLambertMaterial({ color: 0xc8323f });
+  const cream = new THREE.MeshLambertMaterial({ color: 0xf4ead2 });
+  const add = (geo, mat, px, py, pz, surface = true) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(px, py, pz);
+    g.add(m);
+    if (surface) ctx.surfaces.push(m);
+    return m;
+  };
+  add(new THREE.BoxGeometry(2.8, 0.9, 1.4), wood, 0, 0.75, 0); // counter
+  add(new THREE.BoxGeometry(2.9, 0.08, 1.5), dark, 0, 1.24, 0); // counter top
+  for (const s of [-1, 1]) {
+    const wheel = add(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 16), dark, s * 1.0, 0.38, 0.75, false);
+    wheel.rotation.x = Math.PI / 2;
+  }
+  for (const [px, pz] of [[-1.35, -0.65], [1.35, -0.65], [-1.35, 0.65], [1.35, 0.65]]) {
+    add(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), dark, px, 1.95, pz);
+  }
+  // Striped awning, tilted toward the customer.
+  for (let i = 0; i < 7; i++) {
+    const stripe = add(new THREE.BoxGeometry(3.1 / 7, 0.06, 1.8), i % 2 ? cream : red, -1.55 + (i + 0.5) * (3.1 / 7), 2.78, 0.1);
+    stripe.rotation.x = 0.18;
+  }
+  // Wares: spools of lights on the counter.
+  const spool = new THREE.TorusGeometry(0.16, 0.05, 8, 16);
+  const cols = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xffc27a];
+  cols.forEach((c, i) => {
+    const m = new THREE.Mesh(spool, new THREE.MeshBasicMaterial({ color: hdr(c, 1.8) }));
+    m.position.set(-1.0 + i * 0.5, 1.45, 0.25);
+    m.rotation.x = -0.4;
+    g.add(m);
+  });
+  // Shopkeeper (simple placeholder figure).
+  const coat = new THREE.MeshLambertMaterial({ color: 0x2f5d8a });
+  add(new THREE.CapsuleGeometry(0.3, 0.6, 4, 10), coat, 0, 1.25, -1.0);
+  add(new THREE.SphereGeometry(0.24, 14, 10), new THREE.MeshLambertMaterial({ color: 0xf0c7a0 }), 0, 2.0, -1.0);
+  add(new THREE.ConeGeometry(0.26, 0.45, 12), red, 0, 2.38, -1.0);
+  add(new THREE.SphereGeometry(0.07, 8, 6), cream, 0, 2.62, -1.0, false);
+  g.add(Object.assign(groundGlow(0xffc070, 6, 0.4), {}));
+
+  g.updateMatrixWorld(true);
+  const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
+  return {
+    pos: W(0, 0, 1.6), // where the customer stands
+    sign: W(0, 3.2, 0.5),
+    awning: [W(-1.55, 2.62, 0.95), W(1.55, 2.62, 0.95)],
+    posts: [W(-1.35, 2.7, -0.65), W(-1.35, 2.62, 0.95), W(1.35, 2.62, 0.95), W(1.35, 2.7, -0.65)],
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Level builder
 // ---------------------------------------------------------------------------
 export function buildLevel(def) {
-  const ctx = { root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [] };
+  const ctx = { root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [] };
   const { root, surfaces } = ctx;
   const landmarks = [];
   const mats = { snow: MAT.snow(), trunk: MAT.trunk(), pine: MAT.pine(), metal: MAT.metal() };
@@ -359,6 +423,7 @@ export function buildLevel(def) {
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx, mats);
   for (const [lx, lz] of def.lamps ?? []) lampPost(lx, lz, ctx, mats);
   for (const lm of landmarks) root.add(lm.dots);
+  const merchant = def.merchant ? buildMerchant(def.merchant, ctx, mats) : null;
 
   const corners = [];
   for (const lm of landmarks) for (const [a, b] of lm.segments) corners.push(a, b);
@@ -399,5 +464,8 @@ export function buildLevel(def) {
     for (const lm of landmarks) lm.tick(dt, t);
   }
 
-  return { root, surfaces, landmarks, colliders: ctx.colliders, snap, nearestWindow, update, def };
+  return {
+    root, surfaces, landmarks, colliders: ctx.colliders, snap, nearestWindow, update, def,
+    merchant, doors: ctx.doors,
+  };
 }

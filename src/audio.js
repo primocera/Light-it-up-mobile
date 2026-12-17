@@ -32,6 +32,7 @@ function tone(freq, dur, { type = 'sine', gain = 0.12, when = 0, slideTo = null 
 const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* ignore */ } };
 
 export const sfx = {
+  settle() { tone(1175, 0.18, { type: 'sine', gain: 0.035 }); tone(1568, 0.22, { type: 'sine', gain: 0.025, when: 0.05 }); },
   throw() { tone(420, 0.14, { type: 'triangle', gain: 0.05, slideTo: 980 }); },
   anchor() { tone(740, 0.09, { type: 'triangle', gain: 0.1 }); buzz(8); },
   toss() {
