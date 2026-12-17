@@ -126,12 +126,14 @@ function persist() { writeSave(save); }
 const goalOf = (i) => LEVELS[i].goal ?? 0.7;
 
 function loadLevel(i) {
+  if (level && decorDirty) saveDecor();
   if (level) {
     scene.remove(level.root);
     disposeObject(level.root);
   }
   strands.clear();
   placer.clear();
+  prints.count = 0;
   for (const p of projectiles) scene.remove(p.mesh);
   projectiles.length = 0;
   pendingToss = null;
@@ -158,6 +160,17 @@ function loadLevel(i) {
     }
   }
   player.spawn(...def.spawn);
+  player.bounds = (def.forestInner ?? 36) + 3;
+
+  // Bring back the lights and decorations you hung here last time.
+  const saved = save.decor?.[i];
+  if (saved) {
+    strands.restore(saved.s ?? [], (id) => ITEM_BY_ID[id]?.style);
+    placer.restore(saved.i ?? []);
+    const sets = [[strands.allBulbs(), 0.6], ...placer.lightSets()];
+    for (const lm of level.landmarks) lm.recompute(sets);
+  }
+  decorDirty = false;
 
   hud.setLevel(def.name);
   updateCheer(false);
@@ -422,7 +435,23 @@ function arriveItem(def, point, normal, spot) {
   if (def.glow) onLightsAdded([placer.lightPoint(item)], def.radius);
 }
 
+// ---------------------------------------------------------------------------
+// Saving hung lights + decorations (per street). Written a moment after any
+// change, and right away when the page is hidden (phones kill tabs).
+// ---------------------------------------------------------------------------
+let decorDirty = false;
+let decorTimer = 0;
+function saveDecor() {
+  if (!level) return;
+  (save.decor ??= {})[levelIndex] = { s: strands.serialize(), i: placer.serialize() };
+  persist();
+  decorDirty = false;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveDecor(); });
+window.addEventListener('pagehide', saveDecor);
+
 function onLightsAdded(points, radius) {
+  decorDirty = true;
   level.landmarks.forEach((lm, idx) => {
     if (lm.applyPoints(points, radius) === 'lit') onLandmarkLit(lm, idx);
   });
@@ -442,6 +471,7 @@ function onLandmarkLit(lm, idx) {
 }
 
 function recomputeCoverage() {
+  decorDirty = true;
   const sets = [[strands.allBulbs(), 0.6], ...placer.lightSets()];
   for (const lm of level.landmarks) lm.recompute(sets);
   updateCheer(false);
@@ -517,6 +547,7 @@ document.getElementById('btn-undo').addEventListener('click', () => {
 });
 
 document.getElementById('deco-panel').addEventListener('click', (e) => {
+  decorDirty = true;
   const act = e.target.closest('button')?.dataset.deco;
   if (act === 'rotate') placer.rotateSelected();
   else if (act === 'smaller') placer.scaleSelected(1 / 1.15);
@@ -646,7 +677,7 @@ function updateSpill(dt) {
   }
   spill.update(dt, player.pos, _glowSrc);
   // Halos bloom out more as it gets dark.
-  strands.haloMat.uniforms.uOpacity.value = 0.42 + 0.3 * atmosphere.night;
+  strands.haloMat.uniforms.uOpacity.value = 0.6 + 0.25 * atmosphere.night;
 }
 
 // Coins: spin, bob, and pop with a sparkle when you touch one.
@@ -680,6 +711,30 @@ function updateCoins(dt) {
     u.b.material.opacity = Math.max(0, 1 - f);
     if (f >= 1) { scene.remove(u.b); u.b.material.dispose(); bursts.splice(k, 1); }
   }
+}
+
+// Footprints pressed into the snow behind you (ring buffer, oldest reused).
+const PRINTS = 180;
+const prints = new THREE.InstancedMesh(
+  new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2).scale(1, 1, 1.6),
+  new THREE.MeshBasicMaterial({ color: 0x6f76b8, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+  PRINTS,
+);
+prints.count = 0;
+prints.frustumCulled = false;
+prints.renderOrder = 1;
+scene.add(prints);
+let printIdx = 0, printSide = 1;
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pv = new THREE.Vector3(), _ps = new THREE.Vector3(1, 1, 1);
+function addFootprint() {
+  printSide = -printSide;
+  const f = player.facing;
+  _pv.set(player.pos.x + Math.cos(f) * 0.08 * printSide, 0.025, player.pos.z - Math.sin(f) * 0.08 * printSide);
+  _pq.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, f);
+  prints.setMatrixAt(printIdx, _pm.compose(_pv, _pq, _ps));
+  printIdx = (printIdx + 1) % PRINTS;
+  prints.count = Math.min(PRINTS, prints.count + 1);
+  prints.instanceMatrix.needsUpdate = true;
 }
 
 function doJump() {
@@ -779,7 +834,10 @@ function frame() {
 
   const stepBefore = Math.floor(player.bobPhase / Math.PI);
   player.update(dt, hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector());
-  if (Math.floor(player.bobPhase / Math.PI) !== stepBefore && player.moving > 0.3) footstep();
+  if (Math.floor(player.bobPhase / Math.PI) !== stepBefore && player.moving > 0.3) {
+    footstep();
+    if (player.grounded && player.pos.y < 0.05) addFootprint();
+  }
 
   if (pendingToss) {
     pendingToss.t -= dt;
@@ -788,6 +846,8 @@ function frame() {
   strands.update(dt, player.handWorld(_hand));
   updateSpill(dt);
   updateCoins(dt);
+  decorTimer -= dt;
+  if (decorDirty && decorTimer <= 0 && !strands.busy) { decorTimer = 1.5; saveDecor(); }
   const holding = !!strands.anchor || strands.busy;
   if (holding !== lastHolding) { lastHolding = holding; document.body.classList.toggle('has-strand', holding); }
   updateProjectiles(dt);

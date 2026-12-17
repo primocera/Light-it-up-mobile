@@ -9,7 +9,7 @@ import { hdr } from './util.js';
 // side. The live end of the strand leaves from the right paw. Faces -Z.
 // ---------------------------------------------------------------------------
 
-const C = {
+const BASE_C = {
   coat: 0x3b3f48,
   coatDark: 0x2c2f37,
   fur: 0xc98a4e,
@@ -43,7 +43,9 @@ function baked(geo, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
 }
 
 export class Ferret {
-  constructor() {
+  /** opts.colors overrides the palette (NPC creatures reuse this model). */
+  constructor(opts = {}) {
+    const C = { ...BASE_C, ...(opts.colors ?? {}) };
     this.group = new THREE.Group();
     this.body = new THREE.Group(); // bobs / leans / breathes
     this.group.add(this.body);
@@ -214,7 +216,7 @@ export class Ferret {
         colors.push(col.clone());
       }
     });
-    g.add(new THREE.Mesh(mergeGeometries(loops), std(style.garland ? 0x2a6a3a : C.wire, 0.6)));
+    g.add(new THREE.Mesh(mergeGeometries(loops), std(style.garland ? 0x2a6a3a : BASE_C.wire, 0.6)));
 
     // Vertex colours so each bulb keeps its own colour in one draw call.
     for (let i = 0; i < bulbs.length; i++) {

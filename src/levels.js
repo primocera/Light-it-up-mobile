@@ -7,7 +7,7 @@
 /** The whole map is one town; each level is one of its neighbourhoods. */
 export const TOWN_NAME = 'Bellflower';
 
-export const LEVELS = [
+const RAW_LEVELS = [
   {
     name: 'Pinewood Hollow',
     subtitle: 'Light up the 5 cabins in the hollow',
@@ -151,3 +151,25 @@ export const LEVELS = [
     coins: [[0, 7.6, -8.5], [-11, 6.4, -7.5], [11, 6.4, -7.5], [0, 9.2, 8.5], [-14, 1, 0], [-7, 1, 0], [7, 1, 0], [14, 1, 0], [-11, 1, 3.5], [11, 1, 3.5], [0, 1, -3], [-21, 1, 6], [22, 1, 0]],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Spread every street out (like the PC game: big snowy yards, houses set well
+// back from the road). Positions scale; sizes of things don't.
+// ---------------------------------------------------------------------------
+const SPREAD = 1.45;
+const xz = ([x, z, ...rest]) => [x * SPREAD, z * SPREAD, ...rest];
+function spread(L) {
+  const o = { ...L };
+  o.spawn = xz(L.spawn);
+  if (L.merchant) o.merchant = xz(L.merchant);
+  o.roads = (L.roads ?? []).map((r) => ({ ...r, x: r.x * SPREAD, z: r.z * SPREAD, w: r.w * SPREAD, l: r.l * SPREAD }));
+  o.houses = L.houses.map((h) => ({ ...h, x: h.x * SPREAD, z: h.z * SPREAD, face: h.face && [h.face[0] * SPREAD, h.face[1] * SPREAD] }));
+  if (L.bigTree) o.bigTree = { ...L.bigTree, x: L.bigTree.x * SPREAD, z: L.bigTree.z * SPREAD };
+  for (const k of ['trees', 'bareTrees', 'lamps', 'rocks', 'mounds', 'cars', 'trampolines']) if (L[k]) o[k] = L[k].map(xz);
+  if (L.fences) o.fences = L.fences.map(([a, b, c, d]) => [a * SPREAD, b * SPREAD, c * SPREAD, d * SPREAD]);
+  if (L.coins) o.coins = L.coins.map(([x, y, z]) => [x * SPREAD, y, z * SPREAD]);
+  o.forestInner = (L.forestInner ?? 25) * SPREAD;
+  return o;
+}
+
+export const LEVELS = RAW_LEVELS.map(spread);

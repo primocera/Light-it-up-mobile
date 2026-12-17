@@ -104,16 +104,17 @@ void main() {
 // Bulb shapes: [width, length] multipliers on the C7 teardrop.
 const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3] };
 
-/** C7-style bulb: socket at the top (y=0), glass teardrop hanging below to y≈-2.3. */
+/** Faceted C9 bulb like the PC game's: black socket at the top (y=0), a fat
+ *  shoulder and a cone tapering to a point (to y≈-2.45). Flat facets catch light. */
 function bulbGeometry() {
   const prof = [
-    [0.0, 0.0], [0.42, 0.0], [0.45, -0.45], [0.55, -0.6], [0.85, -1.0], [1.0, -1.35],
-    [0.95, -1.7], [0.7, -2.0], [0.35, -2.25], [0.0, -2.32],
+    [0.0, 0.0], [0.4, 0.0], [0.42, -0.42], [0.62, -0.55], [0.92, -0.82], [1.0, -1.12],
+    [0.88, -1.55], [0.6, -1.95], [0.25, -2.32], [0.0, -2.45],
   ].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(prof, 10);
+  const g = new THREE.LatheGeometry(prof, 8).toNonIndexed();
   const pos = g.attributes.position;
   const sock = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) sock[i] = pos.getY(i) > -0.52 ? 1 : 0;
+  for (let i = 0; i < pos.count; i++) sock[i] = pos.getY(i) > -0.48 ? 1 : 0;
   g.setAttribute('aSock', new THREE.BufferAttribute(sock, 1));
   g.computeVertexNormals();
   return g;
@@ -227,7 +228,7 @@ export class StrandSystem {
     hg.setAttribute('aFx', new THREE.BufferAttribute(this.fx, 2).setUsage(THREE.DynamicDrawUsage));
     this.renderer = renderer;
     this.haloMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.6 }, uOpacity: { value: 0.55 } },
+      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.75 }, uOpacity: { value: 0.65 } },
       vertexShader: HALO_VERT, fragmentShader: HALO_FRAG,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
@@ -421,8 +422,36 @@ export class StrandSystem {
     return true;
   }
 
+  /** Compact save data for every hung span. */
+  serialize() {
+    const r = (v) => Math.round(v * 1000) / 1000;
+    return this.placed.map((s) => [r(s.a.x), r(s.a.y), r(s.a.z), r(s.b.x), r(s.b.y), r(s.b.z), s.style.id, r(s.rope.length())]);
+  }
+
+  /** Rebuild saved spans, already settled. styleOf(id) → style. */
+  restore(list, styleOf) {
+    for (const [ax, ay, az, bx, by, bz, id, len] of list) {
+      const style = styleOf(id);
+      if (!style) continue;
+      const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
+      const n = TAIL_SEGS;
+      const rope = new Rope(n, a, b, len);
+      rope.pin[0] = 1;
+      rope.pin[n] = 1;
+      for (let k = 0; k < 360; k++) rope.step(STEP); // let it hang into its scallop
+      const sec = this._section(rope, style);
+      sec.a = a; sec.b = b; sec.settled = true; sec.born = -10;
+      sec.colorBase = this.colorCursor;
+      this.colorCursor += this._setCover(sec);
+      this._writeLine(sec);
+      this.placed.push(sec);
+    }
+    this._writeBulbs();
+  }
+
   clear() {
-    for (const s of [...this.placed, this.tail, this.flying?.sec]) if (s) this._remove(s);
+    for (const s of [...this.placed, ...this.falling, this.tail, this.flying?.sec]) if (s) this._remove(s);
+    this.falling = [];
     this.placed = [];
     this.tail = null;
     this.flying = null;

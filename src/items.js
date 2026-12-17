@@ -10,24 +10,25 @@ import { glowTexture, hdr } from './util.js';
 //   glow/radius   → counts toward lighting nearby houses
 // ---------------------------------------------------------------------------
 const WARM = [0xffc27a, 0xffd9a0, 0xffb766];
-const MULTI = [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b];
+// The PC game's classic strand: red, orange, green, cyan, yellow, blue.
+const MULTI = [0xff2418, 0xff7a14, 0x22ff48, 0x18d8ff, 0xffd014, 0x2a58ff];
 
 // Order = shop grid order (Bellflower Hardware). `bg` is the icon tile's
 // backdrop colour, `hill` the disk the wire arcs over in the icon.
 export const ITEMS = [
   // Mini lights, one colour each
-  { id: 'warm', kind: 'strand', name: 'Warm White', desc: 'Cosy golden glow.', cost: 10, bg: '#2c2433', hill: '#6b4a2e', style: { fx: 'breathe', colors: WARM, bulb: 0.135, spacing: 0.46 } },
-  { id: 'blue', kind: 'strand', name: 'Blue', desc: 'Icy winter blue.', cost: 10, bg: '#1d2a5c', hill: '#2f5fd0', style: { fx: 'twinkle', colors: [0x4fa8ff, 0x6fc0ff], bulb: 0.135, spacing: 0.46 } },
+  { id: 'warm', kind: 'strand', name: 'Warm White', desc: 'Cosy golden glow.', cost: 10, bg: '#2c2433', hill: '#6b4a2e', style: { fx: 'breathe', colors: WARM, bulb: 0.135, spacing: 0.42 } },
+  { id: 'blue', kind: 'strand', name: 'Blue', desc: 'Icy winter blue.', cost: 10, bg: '#1d2a5c', hill: '#2f5fd0', style: { fx: 'twinkle', colors: [0x4fa8ff, 0x6fc0ff], bulb: 0.135, spacing: 0.42 } },
   { id: 'cool', kind: 'strand', name: 'Cool White', desc: 'Crisp, bright white.', cost: 10, bg: '#9fb4c8', hill: '#5f7d99', style: { fx: 'sparkle', shape: 'led', colors: [0xeaf4ff, 0xffffff], bulb: 0.1, spacing: 0.32 } },
-  { id: 'green', kind: 'strand', name: 'Green', desc: 'Evergreen sparkle.', cost: 10, bg: '#1f2350', hill: '#3a3aa0', style: { fx: 'steady', colors: [0x3bff6b, 0x5fff8a], bulb: 0.135, spacing: 0.46 } },
-  { id: 'gold', kind: 'strand', name: 'Gold', desc: 'Rich golden yellow.', cost: 10, bg: '#22203f', hill: '#3b2f8a', style: { fx: 'candle', colors: [0xffd23b, 0xffe36b], bulb: 0.135, spacing: 0.46 } },
-  { id: 'purple', kind: 'strand', name: 'Purple', desc: 'Plum and violet.', cost: 10, bg: '#2a2050', hill: '#5a3fc0', style: { fx: 'breathe', colors: [0xb36bff, 0xd49bff], bulb: 0.135, spacing: 0.46 } },
+  { id: 'green', kind: 'strand', name: 'Green', desc: 'Evergreen sparkle.', cost: 10, bg: '#1f2350', hill: '#3a3aa0', style: { fx: 'steady', colors: [0x3bff6b, 0x5fff8a], bulb: 0.135, spacing: 0.42 } },
+  { id: 'gold', kind: 'strand', name: 'Gold', desc: 'Rich golden yellow.', cost: 10, bg: '#22203f', hill: '#3b2f8a', style: { fx: 'candle', colors: [0xffd23b, 0xffe36b], bulb: 0.135, spacing: 0.42 } },
+  { id: 'purple', kind: 'strand', name: 'Purple', desc: 'Plum and violet.', cost: 10, bg: '#2a2050', hill: '#5a3fc0', style: { fx: 'breathe', colors: [0xb36bff, 0xd49bff], bulb: 0.135, spacing: 0.42 } },
   // Mixed strands
-  { id: 'multi', kind: 'strand', name: 'Multicolor', desc: 'Classic rainbow bulbs.', cost: 10, bg: '#1f2a66', hill: '#2f6fe0', style: { fx: 'steady', colors: MULTI, bulb: 0.135, spacing: 0.46 } },
+  { id: 'multi', kind: 'strand', name: 'Multicolor', desc: 'Classic rainbow bulbs.', cost: 10, bg: '#1f2a66', hill: '#2f6fe0', style: { fx: 'steady', colors: MULTI, bulb: 0.135, spacing: 0.42 } },
   { id: 'vintage', kind: 'strand', name: 'Vintage', desc: 'Soft old-fashioned pastels.', cost: 15, bg: '#2a2733', hill: '#4a4458', style: { fx: 'candle', shape: 'globe', colors: [0xffb38a, 0xfff0b0, 0x9fe0c0, 0xffd27a], bulb: 0.13, spacing: 0.44 } },
   { id: 'c9', kind: 'strand', name: 'Big Bulbs', desc: 'Chunky old-school C9s.', cost: 15, bg: '#3a1e1e', hill: '#8a2f2a', style: { fx: 'steady', colors: [0xff3b3b, 0x3bff6b, 0x3bb8ff, 0xffd23b], bulb: 0.2, spacing: 0.66 } },
   { id: 'rainbow', kind: 'strand', name: 'Mini Rainbow', desc: 'Tiny bulbs, every colour.', cost: 3, bg: '#14206a', hill: '#2238c8', style: { fx: 'chase', shape: 'mini', colors: [0xff3b3b, 0xff8a3b, 0xffd23b, 0x3bff6b, 0x3bb8ff, 0xb36bff], bulb: 0.065, spacing: 0.22 } },
-  { id: 'redgreen', kind: 'strand', name: 'Red & Green', desc: 'The holiday pair.', cost: 15, bg: '#2a2228', hill: '#4e3a3a', style: { fx: 'alternate', colors: [0xff3030, 0x30ff60], bulb: 0.135, spacing: 0.46 } },
+  { id: 'redgreen', kind: 'strand', name: 'Red & Green', desc: 'The holiday pair.', cost: 15, bg: '#2a2228', hill: '#4e3a3a', style: { fx: 'alternate', colors: [0xff3030, 0x30ff60], bulb: 0.135, spacing: 0.42 } },
   { id: 'icicle', kind: 'strand', name: 'Icicles', desc: 'Dangling frosty drops.', cost: 15, bg: '#2a2a78', hill: '#3434a8', style: { fx: 'drip', colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
   { id: 'drops', kind: 'strand', name: 'Golden Drops', desc: 'Warm drops that dangle.', cost: 15, bg: '#262058', hill: '#3a2f90', style: { fx: 'drip', shape: 'drop', colors: [0xffd23b, 0xffb020], bulb: 0.09, spacing: 0.36, icicle: true } },
   { id: 'neon', kind: 'strand', name: 'Neon Rope', desc: 'One glowing tube.', cost: 20, bg: '#3a1f6e', hill: '#5a2fb0', style: { fx: 'buzz', colors: [0xff5fe0], bulb: 0.1, spacing: 0.3, neon: true } },
@@ -43,6 +44,8 @@ export const ITEMS = [
 export const STARTER = ['multi'];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+// Strand styles know their item id (for saving hung lights).
+for (const i of ITEMS) if (i.style) i.style.id = i.id;
 
 // ---------------------------------------------------------------------------
 // Shared resources
@@ -427,6 +430,26 @@ export class Placer {
         const k = 1 + Math.sin(t * 13 + ph) * 0.12 + Math.sin(t * 23 + ph * 2) * 0.08;
         f.scale.y = 0.06 * k * (f.scale.x / 0.032 || 1);
       }
+    }
+  }
+
+  serialize() {
+    const r = (v) => Math.round(v * 1000) / 1000;
+    return this.items.map((it) => [it.userData.def.id, r(it.position.x), r(it.position.y), r(it.position.z),
+      r(it.quaternion.x), r(it.quaternion.y), r(it.quaternion.z), r(it.quaternion.w), r(it.scale.x)]);
+  }
+
+  restore(list) {
+    for (const [id, x, y, z, qx, qy, qz, qw, sc] of list) {
+      const def = ITEM_BY_ID[id];
+      if (!def) continue;
+      const item = buildItemModel(id);
+      item.userData.def = def;
+      item.position.set(x, y, z);
+      item.quaternion.set(qx, qy, qz, qw);
+      item.scale.setScalar(sc);
+      this.group.add(item);
+      this.items.push(item);
     }
   }
 

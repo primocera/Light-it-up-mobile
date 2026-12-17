@@ -3,8 +3,8 @@ import { clamp } from './util.js';
 import { Ferret } from './ferret.js';
 
 const RADIUS = 0.3;
-const PIVOT_H = 1.9; // camera orbits a point this high above the ferret's feet
-const CAM_DIST = 3.2;
+const PIVOT_H = 1.7; // camera orbits a point this high above the ferret's feet
+const CAM_DIST = 2.75;
 const PITCH_MIN = -0.7; // looking up
 const PITCH_MAX = 1.15; // looking down
 const TURN_RATE = 12;

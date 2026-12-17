@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { groundGlow } from './util.js';
+import { groundGlow, glowTexture } from './util.js';
+import { Ferret } from './ferret.js';
 
 // ---------------------------------------------------------------------------
 // Landmark: something the player lights up (a cabin, the Town Tree...).
@@ -210,14 +211,14 @@ function mergeColored(parts) {
 function pineGeometry(seed = 1) {
   const rnd = mulberry(seed);
   const parts = [];
-  const trunk = new THREE.CylinderGeometry(0.018, 0.03, 0.16, 6);
+  const trunk = new THREE.CylinderGeometry(0.03, 0.05, 0.16, 7);
   trunk.translate(0, 0.08, 0);
   parts.push(colorize(trunk, 0x3a2a26));
   const tiers = 6;
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1);
     const y0 = 0.1 + t * 0.66;
-    const r = 0.27 * (1 - t * 0.8) + 0.03;
+    const r = 0.33 * (1 - t * 0.8) + 0.035;
     const th = 0.26 - t * 0.08;
     const seg = 10;
     const green = new THREE.ConeGeometry(r, th, seg, 1, true);
@@ -237,7 +238,7 @@ function pineGeometry(seed = 1) {
     green.rotateY(rnd() * Math.PI);
     green.translate(0, y0 + th / 2, 0);
     parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x24493d));
-    const snow = new THREE.ConeGeometry(r * 0.88, th * 0.6, seg, 1, false);
+    const snow = new THREE.ConeGeometry(r * 0.92, th * 0.72, seg, 1, false);
     const sp = snow.attributes.position;
     for (let k = 0; k < sp.count; k++) {
       if (sp.getY(k) < 0) {
@@ -257,26 +258,45 @@ function pineGeometry(seed = 1) {
   return mergeColored(parts);
 }
 
-/** Bare winter tree: dark trunk with forked branches (height ~1). */
+/** Big old bare oak: thick gnarled trunk, heavy forked limbs with snow on top (height ~1). */
 function bareTreeGeometry(seed = 3) {
   const rnd = mulberry(seed);
   const parts = [];
+  const bark = 0x3b3236;
   const branch = (base, len, r, ax, az, depth) => {
-    const g = new THREE.CylinderGeometry(r * 0.6, r, len, 5);
-    g.translate(0, len / 2, 0);
-    const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax, 0, az));
-    g.applyMatrix4(m);
-    g.translate(base.x, base.y, base.z);
-    parts.push(colorize(g, 0x2e2633));
+    // Two bent segments per limb so nothing looks like a straight stick.
+    const bend = (rnd() - 0.5) * 0.5;
+    let p = base.clone();
+    for (let k = 0; k < 2; k++) {
+      const l = len / 2, r0 = r * (1 - k * 0.18), r1 = r * (0.82 - k * 0.18);
+      const g = new THREE.CylinderGeometry(r1, r0, l, 8);
+      g.translate(0, l / 2, 0);
+      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax + bend * k, 0, az + bend * k * 0.7));
+      g.applyMatrix4(m);
+      g.translate(p.x, p.y, p.z);
+      parts.push(colorize(g, bark));
+      // Snow riding on the upper side of thicker limbs.
+      if (depth < 3 && r > 0.012) {
+        const sn = new THREE.CylinderGeometry(r1 * 0.55, r0 * 0.55, l * 0.9, 6);
+        sn.translate(0, l / 2, 0);
+        sn.applyMatrix4(m);
+        sn.translate(p.x, p.y + r0 * 0.75, p.z);
+        parts.push(colorize(sn, 0xeef1ff));
+      }
+      p = new THREE.Vector3(0, l, 0).applyMatrix4(m).add(p);
+    }
     if (depth > 0) {
-      const end = new THREE.Vector3(0, len, 0).applyMatrix4(m).add(base);
       const n = depth > 1 ? 3 : 2;
       for (let i = 0; i < n; i++) {
-        branch(end, len * (0.55 + rnd() * 0.2), r * 0.6, ax + (rnd() - 0.5) * 1.3, az + (rnd() - 0.5) * 1.6, depth - 1);
+        branch(p, len * (0.6 + rnd() * 0.2), r * 0.62, ax * 0.5 + (rnd() - 0.5) * 1.4, az * 0.5 + (rnd() - 0.5) * 1.7, depth - 1);
       }
     }
   };
-  branch(new THREE.Vector3(), 0.45, 0.035, 0, 0, 3);
+  // Flared root base + a fat trunk.
+  const root = new THREE.CylinderGeometry(0.05, 0.085, 0.08, 8);
+  root.translate(0, 0.04, 0);
+  parts.push(colorize(root, bark));
+  branch(new THREE.Vector3(0, 0.05, 0), 0.42, 0.052, 0, 0, 3);
   return mergeColored(parts);
 }
 
@@ -325,7 +345,7 @@ function buildHouse(def, ctx) {
   g.rotation.y = rot;
   root.add(g);
   // Walls block you from the ground; above the eaves the roof is walkable.
-  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1, top: h, roof: { type: 'gable', E, halfD, h: h + 0.28, rh } });
+  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1, top: h, roof: { type: 'gable', E, halfD, h: h + 0.5, rh } });
 
   // Weathered wood siding: the house colour pulled toward a cool grey-brown.
   const wood = new THREE.Color(color).lerp(new THREE.Color(0x4c5878), 0.7);
@@ -350,12 +370,19 @@ function buildHouse(def, ctx) {
     slope.castShadow = slope.receiveShadow = true;
     g.add(slope);
     surfaces.push(slope);
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * o + 0.02, 0.18, 0.08), mats.fascia);
+    // Thick snow blanket on the roof, like the PC game.
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * o - 0.1, 0.22, L - 0.12), mats.roofSnow);
+    blanket.position.set(0, h + rh / 2 + 0.1 + Math.cos(a) * 0.21, (s * halfD) / 2 + s * Math.sin(a) * 0.21);
+    blanket.rotation.x = s * a;
+    blanket.castShadow = blanket.receiveShadow = true;
+    g.add(blanket);
+    surfaces.push(blanket);
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(w + 2 * o + 0.02, 0.3, 0.12), mats.fascia);
     fascia.position.set(0, h + 0.02, s * (halfD + 0.02));
     g.add(fascia);
-    const lip = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, w + 2 * o - 0.1, 4, 8), mats.roofSnow);
+    const lip = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, w + 2 * o - 0.1, 4, 8), mats.roofSnow);
     lip.rotation.z = Math.PI / 2;
-    lip.position.set(0, h + 0.2, s * (halfD - 0.02));
+    lip.position.set(0, h + 0.3, s * (halfD - 0.04));
     lip.scale.set(1, 1, 1.4);
     g.add(lip);
   }
@@ -692,7 +719,7 @@ function bareTree(x, z, s, ctx) {
   m.castShadow = true;
   ctx.root.add(m);
   ctx.surfaces.push(m);
-  ctx.colliders.push({ type: 'circle', x, z, r: 0.3 * s });
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.36 * s });
 }
 
 function lampPost(x, z, ctx, i) {
@@ -819,6 +846,117 @@ function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
   return lm;
 }
 
+/**
+ * Ratrak (snowcat) that keeps the main road plowed: drives up and down it,
+ * blade pushing snow, amber beacon spinning, headlights on. Bumps you aside.
+ */
+function ratrak(road, ctx) {
+  const long = road.w >= road.l, len = long ? road.w : road.l;
+  const g = new THREE.Group();
+  const M = (c, e = 0, ei = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e, emissiveIntensity: ei });
+  const body = M(0xd8402a), dark = M(0x1c1d24), grey = M(0x6a6e7a), blade = M(0xf2b632);
+  const glass = M(0x2a3550, 0x1a2240, 0.4), beacon = M(0xffa020, 0xff8a00, 2.5), lamp = M(0xfff4d0, 0xfff0c0, 2.4);
+  const box = (w, h, d, m, x, y, z) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    b.castShadow = true;
+    g.add(b);
+    return b;
+  };
+  // Tracks (the long axis is local X; it drives toward +X).
+  for (const tz of [-0.95, 0.95]) {
+    box(3.2, 0.62, 0.62, dark, 0, 0.36, tz);
+    for (let i = 0; i < 5; i++) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.66, 12), grey);
+      wh.rotation.x = Math.PI / 2;
+      wh.position.set(-1.25 + i * 0.62, 0.34, tz);
+      g.add(wh);
+    }
+  }
+  box(3.0, 0.55, 1.6, body, -0.1, 0.92, 0); // hull
+  box(1.5, 1.05, 1.5, body, 0.35, 1.7, 0); // cab
+  box(1.52, 0.6, 1.52, glass, 0.35, 1.85, 0).scale.set(1.0, 1.0, 1.0);
+  box(1.56, 0.08, 1.56, body, 0.35, 2.25, 0); // roof
+  box(1.4, 0.1, 1.4, ctx.mats.roofSnow, 0.35, 2.32, 0);
+  const bcn = box(0.2, 0.2, 0.2, beacon, 0.35, 2.45, 0);
+  // Front blade (angled), rear tiller.
+  const bl = box(0.22, 0.85, 3.0, blade, 2.05, 0.5, 0);
+  bl.rotation.z = 0.25;
+  box(0.6, 0.5, 2.2, grey, -1.85, 0.45, 0);
+  for (const lz of [-0.5, 0.5]) box(0.06, 0.16, 0.24, lamp, 1.12, 1.95, lz);
+  // A ridge of pushed snow in front of the blade.
+  const pile = new THREE.Mesh(ctx.bushGeo, ctx.mats.snow);
+  pile.scale.set(0.5, 0.35, 1.6);
+  pile.position.set(2.45, 0.2, 0);
+  g.add(pile);
+  const glow = groundGlow(0xfff0c0, 5, 0.35);
+  glow.position.set(4, 0.03, 0);
+  g.add(glow);
+  const halo = groundGlow(0xffa020, 3, 0.3);
+  halo.position.set(0.35, 0.03, 0);
+  g.add(halo);
+  ctx.root.add(g);
+
+  // Snow spray off the blade.
+  const N = 60;
+  const spray = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xffffff, size: 0.22, map: glowTexture(), transparent: true, opacity: 0.9, depthWrite: false }));
+  const sp = new Float32Array(N * 3), sv = new Float32Array(N * 3), life = new Float32Array(N);
+  spray.geometry.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  spray.frustumCulled = false;
+  ctx.root.add(spray);
+
+  const collider = { type: 'box', x: 0, z: 0, rot: 0, hw: 2.3, hd: 1.4, top: 2.35 };
+  ctx.colliders.push(collider);
+  const half = len / 2 - 4;
+  const lane = ((long ? road.l : road.w) / 2) * 0.35; // drives a little off-centre
+  let u = -half, dir = 1, turn = 0, heading = 0;
+  const rr = road.rot ?? 0, cr = Math.cos(rr), srr = Math.sin(rr);
+  const place = () => {
+    const lx = long ? u : dir * lane, lz = long ? dir * lane : u;
+    g.position.set(road.x + lx * cr + lz * srr, 0, road.z - lx * srr + lz * cr);
+    const base = (long ? 0 : -Math.PI / 2) + rr;
+    heading = base + (dir > 0 ? 0 : Math.PI) + turn;
+    g.rotation.y = heading;
+    collider.x = g.position.x; collider.z = g.position.z; collider.rot = heading;
+  };
+  place();
+  const fwd = new THREE.Vector3();
+  ctx.animators.push((dt, t) => {
+    if (turn !== 0) {
+      // Three-point-ish turn at the end of the road.
+      const step = Math.min(Math.abs(turn), dt * 1.4);
+      turn -= Math.sign(turn) * step;
+      if (Math.abs(turn) < 1e-3) turn = 0;
+    } else {
+      u += dir * dt * 2.6;
+      if (Math.abs(u) > half) { u = Math.sign(u) * half; dir = -dir; turn = Math.PI; }
+    }
+    place();
+    bcn.rotation.y = t * 6;
+    halo.material.opacity = 0.2 + 0.15 * Math.max(0, Math.sin(t * 12));
+    // Spray.
+    fwd.set(Math.cos(heading), 0, -Math.sin(heading));
+    for (let i = 0; i < N; i++) {
+      life[i] -= dt;
+      if (life[i] <= 0 && turn === 0) {
+        life[i] = 0.5 + Math.random() * 0.4;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        sp[i * 3] = g.position.x + fwd.x * 2.3 - fwd.z * side * 1.4;
+        sp[i * 3 + 1] = 0.6;
+        sp[i * 3 + 2] = g.position.z + fwd.z * 2.3 + fwd.x * side * 1.4;
+        sv[i * 3] = fwd.x * 1.5 - fwd.z * side * (1.5 + Math.random() * 1.5);
+        sv[i * 3 + 1] = 1.5 + Math.random() * 1.5;
+        sv[i * 3 + 2] = fwd.z * 1.5 + fwd.x * side * (1.5 + Math.random() * 1.5);
+      }
+      sv[i * 3 + 1] -= 9 * dt;
+      sp[i * 3] += sv[i * 3] * dt; sp[i * 3 + 1] += sv[i * 3 + 1] * dt; sp[i * 3 + 2] += sv[i * 3 + 2] * dt;
+      if (sp[i * 3 + 1] < 0.05) sp[i * 3 + 1] = -10;
+    }
+    spray.geometry.attributes.position.needsUpdate = true;
+  });
+  return g;
+}
+
 /** Backyard trampoline: land on it and it throws you up high enough to reach the roofs. */
 function trampoline([x, z], ctx) {
   const g = new THREE.Group();
@@ -927,7 +1065,7 @@ function fence([x1, z1, x2, z2], ctx) {
 /** Flat play area, gently rolling snow hills toward the forest. */
 function groundHeight(x, z) {
   const r = Math.hypot(x, z);
-  const t = THREE.MathUtils.smoothstep(r, 23, 55);
+  const t = THREE.MathUtils.smoothstep(r, 36, 78);
   const n = Math.sin(x * 0.11) * Math.cos(z * 0.13) * 2.2 + Math.sin(x * 0.05 + z * 0.07) * 3;
   return t * (5 + n);
 }
@@ -936,7 +1074,7 @@ function groundHeight(x, z) {
 function forestRing(ctx, def) {
   const rnd = mulberry(def.name.length * 31 + 5);
   const inner = def.forestInner ?? 25;
-  const count = 180;
+  const count = 300;
   const mesh = new THREE.InstancedMesh(ctx.pineGeo, ctx.mats.pine, count);
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -1003,11 +1141,24 @@ function buildMerchant([x, z, rot], ctx) {
     m.rotation.x = -0.4;
     g.add(m);
   }
-  const coat = new THREE.MeshLambertMaterial({ color: 0x2f4d6a });
-  add(new THREE.CapsuleGeometry(0.3, 0.6, 4, 10), coat, 0, 1.25, -1.0);
-  add(new THREE.SphereGeometry(0.24, 14, 10), new THREE.MeshLambertMaterial({ color: 0xe0b896 }), 0, 2.0, -1.0);
-  add(new THREE.ConeGeometry(0.26, 0.45, 12), red, 0, 2.38, -1.0);
-  add(new THREE.SphereGeometry(0.07, 8, 6), cream, 0, 2.62, -1.0, false);
+  // The shopkeeper: another little critter of the ferret's kind (a dark mink
+  // in a red bobble hat), not a person.
+  const keeper = new Ferret({ colors: { fur: 0x5a3a2a, furDark: 0x2e1d16, cream: 0xd9c2a0, coat: 0x7a2630, coatDark: 0x5a1a22, collar: 0xf1ece4 } });
+  keeper.group.position.set(0, 0.62, -0.55); // stands on a crate behind the counter
+  keeper.group.rotation.y = Math.PI; // faces the customer side (+z)
+  keeper.group.scale.setScalar(1.3);
+  g.add(keeper.group);
+  const hatMat = new THREE.MeshLambertMaterial({ color: 0xc8303c });
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 12), hatMat);
+  hat.position.set(0, 1.08, 0.01);
+  hat.rotation.x = -0.25;
+  const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cream);
+  bobble.position.set(0, 1.26, -0.05);
+  keeper.head.add(hat, bobble);
+  hat.position.sub(keeper.head.position);
+  bobble.position.sub(keeper.head.position);
+  ctx.animators.push((dt) => keeper.update(dt, 0, 0));
+  meshes.push(...keeper.group.children.filter((c) => c.isMesh));
 
   g.updateMatrixWorld(true);
   const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
@@ -1058,6 +1209,23 @@ export function buildLevel(def) {
     road.position.set(r.x, 0.015, r.z);
     road.receiveShadow = true;
     root.add(road);
+    // Plowed snow banks along both edges of the road.
+    const long = r.w >= r.l, len = long ? r.w : r.l, half = (long ? r.l : r.w) / 2 + 0.25;
+    const bankRnd = mulberry(Math.round(r.x * 7 + r.z * 13 + len));
+    for (const side of [-1, 1]) {
+      for (let t = -len / 2 + 1; t < len / 2 - 1; t += 2.2 + bankRnd() * 1.4) {
+        if (bankRnd() < 0.25) continue; // driveway gaps
+        const bank = new THREE.Mesh(ctx.bushGeo, mats.snow);
+        const bl = 1.4 + bankRnd() * 1.2;
+        bank.scale.set(long ? bl : 0.55, 0.28 + bankRnd() * 0.12, long ? 0.55 : bl);
+        const c = Math.cos(r.rot ?? 0), sn = Math.sin(r.rot ?? 0);
+        const lx = long ? t : side * half, lz = long ? side * half : t;
+        bank.position.set(r.x + lx * c + lz * sn, 0.02, r.z - lx * sn + lz * c);
+        bank.rotation.y = r.rot ?? 0;
+        bank.receiveShadow = true;
+        root.add(bank);
+      }
+    }
   }
 
   for (const [mx, mz, ms] of def.mounds ?? []) {
@@ -1076,6 +1244,9 @@ export function buildLevel(def) {
   (def.lamps ?? []).forEach(([lx, lz], i) => landmarks.push(lampPost(lx, lz, ctx, i)));
   (def.cars ?? []).forEach((c, i) => landmarks.push(buildCar(c, ctx, i)));
   for (const t of def.trampolines ?? []) trampoline(t, ctx);
+  // The snowcat works the longest road.
+  const mainRoad = [...(def.roads ?? [])].sort((a, b) => Math.max(b.w, b.l) - Math.max(a.w, a.l))[0];
+  if (mainRoad && Math.max(mainRoad.w, mainRoad.l) > 20) ratrak(mainRoad, ctx);
   const coins = buildCoins(def.coins ?? [], ctx);
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));
   for (const f of def.fences ?? []) fence(f, ctx);
