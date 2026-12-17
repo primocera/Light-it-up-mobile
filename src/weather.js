@@ -16,7 +16,7 @@ const DUSK = {
 };
 const NIGHT = {
   top: 0x090c26, mid: 0x1c2358, horizon: 0x40427e, fog: 0x2a2f62, fogDensity: 0.02,
-  hemiSky: 0x5a68c0, hemiGround: 0x22264e, hemi: 0.75, sun: 0xaebcff, sunI: 0.7, fill: 0x5d52a8, fillI: 0.18,
+  hemiSky: 0x5a68c0, hemiGround: 0x22264e, hemi: 0.7, sun: 0x9fb0f0, sunI: 0.36, fill: 0x5d52a8, fillI: 0.18,
   mtn: 0x252a5c, cap: 0x3f4584, exposure: 1.18,
 };
 const SUN_DIR = new THREE.Vector3(-0.66, 0.38, 0.5).normalize(); // low sun: long shadows
@@ -78,8 +78,8 @@ export function addSky(scene) {
           // Moon + halo.
           float m = dot(d, moonDir);
           float moon = smoothstep(0.2, 0.7, uNight);
-          c += vec3(1.0, 0.97, 0.9) * smoothstep(0.99955, 0.99975, m) * 1.4 * moon;
-          c += vec3(0.45, 0.5, 0.85) * pow(max(m, 0.0), 90.0) * 0.35 * moon;
+          c += vec3(0.85, 0.86, 0.9) * smoothstep(0.99955, 0.99975, m) * 0.7 * moon;
+          c += vec3(0.35, 0.4, 0.75) * pow(max(m, 0.0), 120.0) * 0.16 * moon;
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

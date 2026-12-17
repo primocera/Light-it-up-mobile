@@ -29,7 +29,7 @@ export const ITEMS = [
   { id: 'c9', kind: 'strand', name: 'Big Bulbs', desc: 'Chunky old-school C9s.', cost: 15, bg: '#3a1e1e', hill: '#8a2f2a', style: { fx: 'steady', colors: [0xff3b3b, 0x3bff6b, 0x3bb8ff, 0xffd23b], bulb: 0.2, spacing: 0.66 } },
   { id: 'rainbow', kind: 'strand', name: 'Mini Rainbow', desc: 'Tiny bulbs, every colour.', cost: 3, bg: '#14206a', hill: '#2238c8', style: { fx: 'chase', shape: 'mini', colors: [0xff3b3b, 0xff8a3b, 0xffd23b, 0x3bff6b, 0x3bb8ff, 0xb36bff], bulb: 0.065, spacing: 0.22 } },
   { id: 'redgreen', kind: 'strand', name: 'Red & Green', desc: 'The holiday pair.', cost: 15, bg: '#2a2228', hill: '#4e3a3a', style: { fx: 'alternate', colors: [0xff3030, 0x30ff60], bulb: 0.135, spacing: 0.42 } },
-  { id: 'icicle', kind: 'strand', name: 'Icicles', desc: 'Dangling frosty drops.', cost: 15, bg: '#2a2a78', hill: '#3434a8', style: { fx: 'drip', colors: [0xbfe6ff, 0xffffff, 0x7fc4ff], bulb: 0.075, spacing: 0.3, icicle: true } },
+  { id: 'icicle', kind: 'strand', name: 'Icicles', desc: 'Glowing icicles, light dripping down.', cost: 15, bg: '#2a2a78', hill: '#3434a8', style: { fx: 'drip', shape: 'icicle', colors: [0x2f9bff, 0x9a4dff, 0x4fd2ff, 0x5c5cff, 0xc46bff], bulb: 0.075, spacing: 0.2, icicle: true } },
   { id: 'drops', kind: 'strand', name: 'Golden Drops', desc: 'Warm drops that dangle.', cost: 15, bg: '#262058', hill: '#3a2f90', style: { fx: 'drip', shape: 'drop', colors: [0xffd23b, 0xffb020], bulb: 0.09, spacing: 0.36, icicle: true } },
   { id: 'neon', kind: 'strand', name: 'Neon Rope', desc: 'One glowing tube.', cost: 20, bg: '#3a1f6e', hill: '#5a2fb0', style: { fx: 'buzz', colors: [0xff5fe0], bulb: 0.1, spacing: 0.3, neon: true } },
   // Decorations

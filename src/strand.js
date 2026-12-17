@@ -48,13 +48,20 @@ varying vec3 vColor;
 varying vec3 vN;
 varying vec3 vV;
 varying float vSock;
+varying float vAlong;
+varying float vDrip;
+varying float vPh;
 ${FX_GLSL}
 void main() {
   vec3 c = vec3(1.0);
   #ifdef USE_INSTANCING_COLOR
     c = instanceColor;
   #endif
-  vColor = c * fxBright(aFx.x, aFx.y, uTime);
+  // Drip (icicle lights): a bright band slides down each icicle instead.
+  vDrip = step(5.5, aFx.x) * step(aFx.x, 6.5);
+  vColor = c * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
+  vAlong = clamp(-position.y / 2.45, 0.0, 1.0);
+  vPh = fract(uTime * 0.55 + fract(sin(aFx.y * 12.9898) * 43758.5453));
   vSock = aSock;
   vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   vN = normalize(mat3(modelViewMatrix * instanceMatrix) * normal);
@@ -67,11 +74,21 @@ varying vec3 vColor;
 varying vec3 vN;
 varying vec3 vV;
 varying float vSock;
+varying float vAlong;
+varying float vDrip;
+varying float vPh;
 void main() {
   // Glass bulb: hot filament core facing you, saturated colour at the rim.
   float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
   float core = pow(ndv, 3.0);
   vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
+  if (vDrip > 0.5) {
+    // Icicle light: frosty glow, brighter at the root, with a drop of light running down.
+    float d = (vAlong - (vPh * 1.4 - 0.2)) * 5.0;
+    float band = exp(-d * d);
+    // Keep the colour (no white core) so blue / purple icicles stay blue / purple.
+    glass = vColor * uBoost * (0.22 + 0.22 * (1.0 - vAlong) + 0.75 * band) + vec3(0.25) * band * uBoost * 0.15;
+  }
   vec3 sock = vec3(0.02, 0.02, 0.025);
   gl_FragColor = vec4(mix(glass, sock, vSock), 1.0);
   #include <tonemapping_fragment>
@@ -102,7 +119,7 @@ void main() {
 }`;
 
 // Bulb shapes: [width, length] multipliers on the C7 teardrop.
-const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3] };
+const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3], icicle: [1.0, 4] };
 
 /** Faceted C9 bulb like the PC game's: black socket at the top (y=0), a fat
  *  shoulder and a cone tapering to a point (to y≈-2.45). Flat facets catch light. */
@@ -643,15 +660,18 @@ export class StrandSystem {
       const s = st.bulb * 0.42; // bulb radius; the teardrop is ~2.3x that long
       const [sw, sl] = SHAPES[st.shape ?? 'c7'];
       const mode = FX[st.fx ?? 'steady'];
+      const rods = st.shape === 'icicle';
       for (let i = 0; i < n && k < this.capacity; i++) {
         sec.rope.at((i + 0.5) / n, _p);
-        const drops = st.icicle ? 1 + ((base + i) * 7 + 3) % 3 : 0;
+        const drops = st.icicle && !rods ? 1 + ((base + i) * 7 + 3) % 3 : 0;
+        // Icicle lights hang in uneven lengths, like real ones.
+        const len = rods ? sl * (0.65 + (((base + i) * 37) % 11) / 11 * 0.75) : sl;
         for (let d = 0; d <= drops && k < this.capacity; d++) {
           const j = k * 16;
           const sc = d ? s * (0.85 - d * 0.1) : s;
           const y = _p.y - d * s * 2.4 * sl;
           m[j] = sc * sw; m[j + 1] = 0; m[j + 2] = 0; m[j + 3] = 0;
-          m[j + 4] = 0; m[j + 5] = sc * sl; m[j + 6] = 0; m[j + 7] = 0;
+          m[j + 4] = 0; m[j + 5] = sc * len; m[j + 6] = 0; m[j + 7] = 0;
           m[j + 8] = 0; m[j + 9] = 0; m[j + 10] = sc * sw; m[j + 11] = 0;
           this.fx[k * 2] = mode;
           this.fx[k * 2 + 1] = mode === 6 ? (base + i) * 0.37 + d : base + i;
@@ -659,7 +679,7 @@ export class StrandSystem {
           const col = st.colors[(base + i + d) % st.colors.length];
           const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255;
           c[k * 3] = r * fade; c[k * 3 + 1] = g * fade; c[k * 3 + 2] = b * fade;
-          hp[k * 3] = _p.x; hp[k * 3 + 1] = y - sc * 1.3 * sl; hp[k * 3 + 2] = _p.z;
+          hp[k * 3] = _p.x; hp[k * 3 + 1] = y - sc * 1.3 * len; hp[k * 3 + 2] = _p.z;
           hc[k * 3] = r * fade; hc[k * 3 + 1] = g * fade; hc[k * 3 + 2] = b * fade;
           k++;
         }
