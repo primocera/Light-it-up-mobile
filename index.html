@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1026" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -21,10 +21,20 @@
           <div id="lvl-name">—</div>
           <div class="meter"><div id="glow-fill"></div><span id="glow-text">0/0 lit</span></div>
         </div>
-        <button id="btn-coins" class="chip coins" aria-label="Shop"><i class="coin"></i> <span id="coin-count">0</span></button>
+        <button id="btn-coins" class="chip coins" aria-label="Coins"><i class="coin"></i> <span id="coin-count">0</span></button>
       </header>
 
       <div id="toast" aria-live="polite"></div>
+      <div id="crosshair"></div>
+
+      <div id="joy-hint" class="joy-hint"><span>MOVE</span></div>
+      <div id="joy" class="joy"><div id="joy-knob" class="joy-knob"></div></div>
+
+      <div class="right-actions">
+        <button id="btn-undo" class="round small" aria-label="Undo">↶</button>
+        <button id="btn-end" class="round small" aria-label="End strand">✂</button>
+        <button id="btn-toss" class="round big" aria-label="Toss">TOSS</button>
+      </div>
 
       <div id="deco-panel" class="deco-panel" hidden>
         <button data-deco="rotate" aria-label="Rotate">⟳</button>
@@ -35,17 +45,8 @@
       </div>
 
       <footer class="bottom">
-        <div class="actions">
-          <button id="btn-palette" class="chip"><span id="palette-swatch" class="swatch"></span><span id="palette-name">Warm</span></button>
-          <button id="btn-end" class="chip">✂ End strand</button>
-          <button id="btn-undo" class="chip icon" aria-label="Undo">↶</button>
-        </div>
-        <div class="tools">
-          <button class="tool active" data-tool="lights"><b>💡</b><span>Lights</span></button>
-          <button class="tool" data-tool="wreath"><b>🌿</b><span>Wreath</span></button>
-          <button class="tool" data-tool="bow"><b>🎀</b><span>Bow</span></button>
-          <button class="tool" data-tool="star"><b>⭐</b><span>Star</span></button>
-        </div>
+        <div id="holding" class="holding">Warm Lights</div>
+        <div id="hotbar" class="hotbar"></div>
       </footer>
 
       <div id="modal" class="modal" hidden>

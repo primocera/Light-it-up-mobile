@@ -1,6 +1,5 @@
 import './style.css';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -8,19 +7,23 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { LEVELS } from './levels.js';
 import { buildLevel } from './town.js';
-import { LightStrands, PALETTES } from './lights.js';
+import { LightStrands } from './lights.js';
 import { Coins } from './coins.js';
-import { Decorations, DECOR_TYPES } from './decorations.js';
+import { ITEMS, ITEM_BY_ID, Placer } from './items.js';
 import { addSky, Snowfall, SKY_HORIZON } from './weather.js';
+import { Player } from './player.js';
+import { TouchControls } from './controls.js';
+import { ViewModel } from './viewmodel.js';
 import { Hud } from './hud.js';
 import { sfx, unlockAudio, setMuted } from './audio.js';
 import { loadSave, writeSave, resetSave } from './save.js';
-import { disposeObject, clamp } from './util.js';
+import { disposeObject, clamp, glowTexture, hdr } from './util.js';
 
 // ---------------------------------------------------------------------------
 // Renderer / scene
 // ---------------------------------------------------------------------------
 let save = loadSave();
+if (!ITEM_BY_ID[save.selected] || !save.unlocked.includes(save.selected)) save.selected = 'warm';
 setMuted(save.muted);
 
 const canvas = document.getElementById('game');
@@ -28,42 +31,41 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
 renderer.setPixelRatio(pixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.1;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY_HORIZON);
-scene.fog = new THREE.FogExp2(SKY_HORIZON, 0.021);
+scene.fog = new THREE.FogExp2(SKY_HORIZON, 0.03);
 
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
+scene.add(camera);
 
-scene.add(new THREE.HemisphereLight(0x7088d0, 0x1a2040, 1.5));
+scene.add(new THREE.HemisphereLight(0x7a92dc, 0x1a2040, 1.7));
 const moonLight = new THREE.DirectionalLight(0xa8bbff, 0.9);
 moonLight.position.set(-30, 40, -20);
 scene.add(moonLight);
 addSky(scene);
 
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.minDistance = 5;
-controls.maxDistance = 34;
-controls.minPolarAngle = 0.25;
-controls.maxPolarAngle = 1.42;
-controls.screenSpacePanning = false;
-controls.rotateSpeed = 0.7;
-controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.95, 0.55, 0.82);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.9, 0.55, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
 const snow = new Snowfall(scene);
 const strands = new LightStrands(scene);
 const coins = new Coins(scene);
-const decos = new Decorations(scene);
+const placer = new Placer(scene);
 const hud = new Hud();
+const player = new Player(camera);
+const viewModel = new ViewModel(camera);
+const controls = new TouchControls(canvas, {
+  onTap: (x, y) => handleTap(x, y),
+  onLook: (dx, dy, touch) => player.look(dx, dy, touch),
+  onFirstInput: unlockAudio,
+  joy: document.getElementById('joy'),
+  knob: document.getElementById('joy-knob'),
+});
 
 function applyFx() {
   const high = save.fx === 'high';
@@ -80,7 +82,7 @@ function resize() {
   composer.setPixelRatio(pixelRatio);
   composer.setSize(w, h);
   camera.aspect = w / h;
-  camera.fov = camera.aspect < 1 ? 62 : 50;
+  camera.fov = camera.aspect < 1 ? 82 : 68; // portrait needs a taller FOV to see enough sideways
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -91,10 +93,11 @@ resize();
 // ---------------------------------------------------------------------------
 let level = null;
 let levelIndex = 0;
-let tool = 'lights';
 let won = false;
 let hintStage = 0;
+const projectiles = [];
 
+const selected = () => ITEM_BY_ID[save.selected];
 function persist() { writeSave(save); }
 
 function loadLevel(i) {
@@ -104,8 +107,11 @@ function loadLevel(i) {
   }
   strands.clear();
   coins.clear();
-  decos.clear();
+  placer.clear();
+  for (const p of projectiles) scene.remove(p.mesh);
+  projectiles.length = 0;
   hud.showDecoPanel(false);
+  controls.reset();
   won = false;
   levelIndex = i;
   save.level = i;
@@ -115,22 +121,12 @@ function loadLevel(i) {
   level = buildLevel(def);
   scene.add(level.root);
   coins.spawn(def.coins);
-
-  frameCamera(def);
+  player.colliders = level.colliders;
+  player.spawn(...def.spawn);
 
   hud.setLevel(`${i + 1}. ${def.name}`);
   updateMeter();
   hud.toast(def.subtitle, 2600);
-}
-
-/** Portrait screens see less width, so pull the camera back to fit the street. */
-function frameCamera(def) {
-  controls.target.fromArray(def.camera.target);
-  const offset = new THREE.Vector3().fromArray(def.camera.pos).sub(controls.target);
-  if (camera.aspect < 1) offset.multiplyScalar(clamp(1.0 / Math.max(camera.aspect, 0.4), 1, 1.45));
-  if (offset.length() > controls.maxDistance) offset.setLength(controls.maxDistance);
-  camera.position.copy(controls.target).add(offset);
-  controls.update();
 }
 
 function updateMeter() {
@@ -146,57 +142,73 @@ function addCoins(n) {
   persist();
 }
 
-function setTool(t) {
-  if (t !== 'lights' && !save.unlocked.includes(t)) {
-    openShop(`${DECOR_TYPES[t].name} is locked — unlock it in the shop.`);
-    return;
-  }
-  tool = t;
-  if (t !== 'lights') strands.endChain();
-  decos.deselect();
-  hud.showDecoPanel(false);
-  hud.setTool(tool, save.unlocked);
-  if (t !== 'lights') hud.toast(`Tap a wall or roof to hang a ${DECOR_TYPES[t].name.toLowerCase()}`);
+function refreshHotbar() {
+  hud.renderHotbar(ITEMS, save.unlocked, save.selected, pickItem);
 }
 
-function setPalette(key) {
-  save.palette = key;
-  hud.setPalette(PALETTES[key]);
+function equip(id, announce = true) {
+  const prev = selected();
+  save.selected = id;
   persist();
+  const def = selected();
+  if (prev?.kind === 'strand' && def.kind !== 'strand') strands.endChain();
+  if (prev?.kind === 'strand' && def.kind === 'strand' && prev.id !== def.id) strands.endChain();
+  placer.deselect();
+  hud.showDecoPanel(false);
+  viewModel.setItem(def);
+  hud.setHolding(def);
+  refreshHotbar();
+  if (announce) {
+    hud.toast(def.kind === 'strand'
+      ? `${def.name}: tap a roof edge, then tap more spots to string them`
+      : def.mount === 'stand' && def.glow
+        ? `${def.name}: tap a window sill to set it there`
+        : `${def.name}: tap a wall, roof or the snow to place it`, 2400);
+  }
+}
+
+function pickItem(id) {
+  const def = ITEM_BY_ID[id];
+  if (save.unlocked.includes(id)) {
+    equip(id);
+    return;
+  }
+  if (save.coins < def.cost) {
+    sfx.denied();
+    hud.toast(`${def.name} costs ${def.cost} coins — you have ${save.coins}. Grab coins around town!`);
+    return;
+  }
+  hud.modal(
+    `<h2>${def.icon} ${def.name}</h2><p>Unlock for <i class="coin"></i> <b>${def.cost}</b>? You have ${save.coins}.</p>`,
+    [
+      { label: 'Not now', onClick: () => hud.closeModal() },
+      {
+        label: 'Unlock',
+        primary: true,
+        onClick: () => {
+          save.coins -= def.cost;
+          save.unlocked.push(id);
+          hud.setCoins(save.coins);
+          sfx.lit();
+          hud.closeModal();
+          equip(id);
+        },
+      },
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Tap handling (tap vs. drag/pinch is told apart by movement + pointer count)
+// Tossing
 // ---------------------------------------------------------------------------
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-const pointers = new Map();
-let tapCandidate = null;
-
-canvas.addEventListener('pointerdown', (e) => {
-  unlockAudio();
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) tapCandidate = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
-  else tapCandidate = null;
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (tapCandidate && e.pointerId === tapCandidate.id) {
-    if (Math.hypot(e.clientX - tapCandidate.x, e.clientY - tapCandidate.y) > 10) tapCandidate = null;
-  }
-});
-const endPointer = (e) => {
-  pointers.delete(e.pointerId);
-  if (tapCandidate && e.pointerId === tapCandidate.id && e.type === 'pointerup') {
-    const quick = performance.now() - tapCandidate.t < 400;
-    if (quick) handleTap(e.clientX, e.clientY);
-  }
-  if (tapCandidate && e.pointerId === tapCandidate.id) tapCandidate = null;
-};
-canvas.addEventListener('pointerup', endPointer);
-canvas.addEventListener('pointercancel', endPointer);
-document.addEventListener('gesturestart', (e) => e.preventDefault());
-
 const _n = new THREE.Vector3();
+const projGeo = new THREE.SphereGeometry(0.07, 10, 8);
+const projMat = new THREE.MeshBasicMaterial({ color: hdr(0xffd9a0, 3) });
+const projHalo = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const HAND = new THREE.Vector3(0.28, -0.25, -0.55);
+const MAX_REACH = 24;
 
 function handleTap(x, y) {
   if (!level || hud.modalOpen) return;
@@ -204,7 +216,6 @@ function handleTap(x, y) {
   ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
 
-  // 1) Coins take priority — generous hit area.
   const coin = coins.hitTest(raycaster.ray);
   if (coin) {
     coins.collect(coin);
@@ -213,44 +224,79 @@ function handleTap(x, y) {
     return;
   }
 
-  // 2) Decoration tools can select existing decorations.
-  if (tool !== 'lights') {
-    const d = decos.hitTest(raycaster);
-    if (d) {
-      decos.select(d);
+  const def = selected();
+  if (def.kind === 'item') {
+    const it = placer.hitTest(raycaster);
+    if (it) {
+      placer.select(it);
       hud.showDecoPanel(true);
       return;
     }
   }
 
-  // 3) Scene surfaces.
   const hit = raycaster.intersectObjects(level.surfaces, false)[0];
   if (!hit) return;
+  if (hit.distance > MAX_REACH) {
+    sfx.denied();
+    hud.toast('Too far to throw — walk closer');
+    return;
+  }
   _n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+  const normal = _n.clone();
 
-  if (tool === 'lights') tossLights(hit.point.clone(), _n);
-  else {
-    decos.place(tool, hit.point, _n, camera);
-    hud.showDecoPanel(true);
-    sfx.place();
+  if (def.kind === 'strand') {
+    const target = level.snap(hit.point) ?? hit.point.clone().addScaledVector(normal, 0.05);
+    throwTo(target, () => arriveStrand(target, def));
+  } else {
+    const spot = def.mount === 'stand' ? level.nearestWindow(hit.point) : null;
+    const target = spot ? spot.pos.clone() : hit.point.clone();
+    throwTo(target, () => arriveItem(def, hit.point, normal, spot));
   }
 }
 
-function tossLights(point, normal) {
-  const p = level.snap(point) ?? point.addScaledVector(normal, 0.05);
-  const res = strands.toss(p, save.palette);
+function throwTo(to, onArrive) {
+  const from = camera.localToWorld(HAND.clone());
+  const dist = from.distanceTo(to);
+  const mesh = new THREE.Mesh(projGeo, projMat);
+  const halo = new THREE.Sprite(projHalo);
+  halo.scale.setScalar(0.6);
+  mesh.add(halo);
+  mesh.position.copy(from);
+  scene.add(mesh);
+  projectiles.push({ mesh, from, to: to.clone(), t: 0, dur: clamp(dist / 28, 0.12, 0.5), h: Math.min(2.5, dist * 0.12), onArrive });
+  viewModel.kick();
+  sfx.throw();
+}
+
+function updateProjectiles(dt) {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.t += dt / p.dur;
+    const t = Math.min(1, p.t);
+    p.mesh.position.lerpVectors(p.from, p.to, t);
+    p.mesh.position.y += p.h * 4 * t * (1 - t);
+    if (p.t >= 1) {
+      scene.remove(p.mesh);
+      projectiles.splice(i, 1);
+      p.onArrive();
+    }
+  }
+}
+
+function arriveStrand(point, def) {
+  const res = strands.toss(point, def.style);
   switch (res.status) {
     case 'anchor':
       sfx.anchor();
-      if (hintStage === 0) { hud.toast('Now tap another spot to toss lights there ✨'); hintStage = 1; }
+      if (hintStage === 0) { hud.toast('Hooked! Now tap another spot to string lights to it ✨'); hintStage = 1; }
+      break;
+    case 'restart':
+      sfx.anchor();
+      hud.toast('Too far from the last hook — started a new strand here', 1800);
       break;
     case 'ended':
       sfx.undo();
-      hud.toast('Strand finished — tap anywhere to start a new one', 1600);
-      break;
-    case 'tooFar':
-      sfx.denied();
-      hud.toast('Too far to toss — pick a closer spot');
+      hud.toast('Strand finished', 1200);
       break;
     case 'full':
       sfx.denied();
@@ -259,24 +305,31 @@ function tossLights(point, normal) {
     case 'strand':
       sfx.toss();
       if (hintStage === 1) {
-        hud.toast('Keep tapping to chain • ✂ ends a strand • drag to look around', 3200);
+        hud.toast('Keep tapping to chain • ✂ ends the strand • tap the same spot twice to finish', 3200);
         hintStage = 2;
       }
-      onBulbsAdded(res.bulbs);
+      onLightsAdded(res.bulbs, 0.65);
       break;
   }
 }
 
-function onBulbsAdded(bulbs) {
+function arriveItem(def, point, normal, spot) {
+  const item = placer.place(def, point, normal, camera, spot);
+  sfx.place();
+  hud.showDecoPanel(true);
+  if (def.glow) onLightsAdded([placer.lightPoint(item)], def.radius);
+}
+
+function onLightsAdded(points, radius) {
   level.landmarks.forEach((lm, idx) => {
-    if (lm.applyBulbs(bulbs) === 'lit') onLandmarkLit(lm, idx);
+    if (lm.applyPoints(points, radius) === 'lit') onLandmarkLit(lm, idx);
   });
   updateMeter();
 }
 
 function onLandmarkLit(lm, idx) {
   const key = `${levelIndex}:${idx}`;
-  setTimeout(() => sfx.lit(), 250);
+  setTimeout(() => sfx.lit(), 200);
   if (!save.rewarded[key]) {
     save.rewarded[key] = true;
     addCoins(lm.reward);
@@ -291,21 +344,17 @@ function onLandmarkLit(lm, idx) {
 }
 
 function recomputeCoverage() {
-  const bulbs = strands.allBulbs();
-  for (const lm of level.landmarks) lm.recompute(bulbs);
+  const sets = [[strands.allBulbs(), 0.65], ...placer.lightSets()];
+  for (const lm of level.landmarks) lm.recompute(sets);
   updateMeter();
 }
 
 // ---------------------------------------------------------------------------
 // HUD buttons
 // ---------------------------------------------------------------------------
-for (const b of document.querySelectorAll('.tool')) b.addEventListener('click', () => setTool(b.dataset.tool));
-
-document.getElementById('btn-palette').addEventListener('click', () => {
-  const owned = Object.keys(PALETTES).filter((k) => save.unlocked.includes(k));
-  const next = owned[(owned.indexOf(save.palette) + 1) % owned.length];
-  setPalette(next);
-  hud.toast(`Palette: ${PALETTES[next].name}`, 1200);
+document.getElementById('btn-toss').addEventListener('click', () => {
+  const r = canvas.getBoundingClientRect();
+  handleTap(r.left + r.width / 2, r.top + r.height / 2);
 });
 
 document.getElementById('btn-end').addEventListener('click', () => {
@@ -314,8 +363,12 @@ document.getElementById('btn-end').addEventListener('click', () => {
 });
 
 document.getElementById('btn-undo').addEventListener('click', () => {
-  if (tool !== 'lights') {
-    if (decos.removeLast()) { sfx.undo(); hud.showDecoPanel(false); }
+  if (selected().kind === 'item') {
+    if (placer.removeLast()) {
+      sfx.undo();
+      hud.showDecoPanel(false);
+      recomputeCoverage();
+    }
     return;
   }
   if (strands.undo()) {
@@ -326,74 +379,52 @@ document.getElementById('btn-undo').addEventListener('click', () => {
 
 document.getElementById('deco-panel').addEventListener('click', (e) => {
   const act = e.target.closest('button')?.dataset.deco;
-  if (act === 'rotate') decos.rotateSelected();
-  else if (act === 'smaller') decos.scaleSelected(1 / 1.15);
-  else if (act === 'bigger') decos.scaleSelected(1.15);
-  else if (act === 'delete') { decos.deleteSelected(); hud.showDecoPanel(false); }
-  else if (act === 'done') { decos.deselect(); hud.showDecoPanel(false); }
+  if (act === 'rotate') placer.rotateSelected();
+  else if (act === 'smaller') placer.scaleSelected(1 / 1.15);
+  else if (act === 'bigger') placer.scaleSelected(1.15);
+  else if (act === 'delete') {
+    if (placer.deleteSelected()) recomputeCoverage();
+    hud.showDecoPanel(false);
+  } else if (act === 'done') {
+    placer.deselect();
+    hud.showDecoPanel(false);
+  }
 });
 
-document.getElementById('btn-coins').addEventListener('click', () => openShop());
+document.getElementById('btn-coins').addEventListener('click', () =>
+  hud.toast(`You have ${save.coins} coins. Locked items in the bar show their price.`),
+);
 document.getElementById('btn-menu').addEventListener('click', openMenu);
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+
+// Desktop: number keys pick hotbar slots, Q/E cycle.
+window.addEventListener('keydown', (e) => {
+  if (hud.modalOpen) return;
+  const owned = ITEMS.filter((i) => save.unlocked.includes(i.id));
+  const idx = owned.findIndex((i) => i.id === save.selected);
+  if (e.code === 'KeyE' || e.code === 'KeyQ') {
+    const n = owned[(idx + (e.code === 'KeyE' ? 1 : owned.length - 1)) % owned.length];
+    equip(n.id, false);
+    hud.scrollToSelected();
+  } else if (/^Digit[1-9]$/.test(e.code)) {
+    const n = owned[+e.code.slice(5) - 1];
+    if (n) { equip(n.id, false); hud.scrollToSelected(); }
+  } else if (e.code === 'Space') {
+    document.getElementById('btn-toss').click();
+  } else if (e.code === 'KeyZ') {
+    document.getElementById('btn-undo').click();
+  } else if (e.code === 'KeyX') {
+    document.getElementById('btn-end').click();
+  }
+});
 
 // ---------------------------------------------------------------------------
 // Modals
 // ---------------------------------------------------------------------------
-const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
-
-function openShop(note = '') {
-  const paletteRows = Object.entries(PALETTES)
-    .map(([k, p]) => {
-      const owned = save.unlocked.includes(k);
-      const dots = p.colors.map((c) => `<i style="background:${hex(c)};box-shadow:0 0 6px ${hex(c)}"></i>`).join('');
-      const right = save.palette === k
-        ? '<span class="equipped">Equipped</span>'
-        : `<button class="btn${owned ? '' : ' primary'}" data-shop="palette:${k}" ${!owned && save.coins < p.cost ? 'disabled' : ''}>${owned ? 'Use' : `<i class="coin"></i> ${p.cost}`}</button>`;
-      return `<div class="shop-item"><div class="info"><div class="name">${p.name}</div><div class="dots">${dots}</div></div>${right}</div>`;
-    })
-    .join('');
-  const decoRows = Object.entries(DECOR_TYPES)
-    .map(([k, d]) => {
-      const owned = save.unlocked.includes(k);
-      const right = owned
-        ? `<button class="btn" data-shop="decor:${k}">Use</button>`
-        : `<button class="btn primary" data-shop="decor:${k}" ${save.coins < d.cost ? 'disabled' : ''}><i class="coin"></i> ${d.cost}</button>`;
-      return `<div class="shop-item"><div class="ico">${d.icon}</div><div class="info"><div class="name">${d.name}</div><div class="sub">${owned ? 'Unlocked' : 'Locked'}</div></div>${right}</div>`;
-    })
-    .join('');
-
-  hud.modal(
-    `<h2>Workshop</h2><p>You have <i class="coin"></i> <b>${save.coins}</b>. Collect coins around town and light houses to earn more.</p>
-     ${note ? `<p style="color:var(--warm)">${note}</p>` : ''}
-     <h3>Light palettes</h3>${paletteRows}<h3>Decorations</h3>${decoRows}`,
-    [{ label: 'Close', onClick: () => hud.closeModal() }],
-  );
-
-  hud.el.card.querySelectorAll('[data-shop]').forEach((b) =>
-    b.addEventListener('click', () => {
-      const [kind, key] = b.dataset.shop.split(':');
-      const item = kind === 'palette' ? PALETTES[key] : DECOR_TYPES[key];
-      if (!save.unlocked.includes(key)) {
-        if (save.coins < item.cost) { sfx.denied(); return; }
-        save.coins -= item.cost;
-        save.unlocked.push(key);
-        hud.setCoins(save.coins);
-        sfx.lit();
-      }
-      if (kind === 'palette') setPalette(key);
-      persist();
-      hud.setTool(tool, save.unlocked);
-      if (kind === 'decor') { hud.closeModal(); setTool(key); return; }
-      openShop();
-    }),
-  );
-}
-
 function openMenu() {
   const levels = LEVELS.map((l, i) => {
     const locked = i > save.maxLevel;
-    const done = save.completed[i] ? '✨' : '';
-    return `<button class="btn" data-level="${i}" ${locked ? 'disabled' : ''}><span>${i + 1}. ${l.name}</span><span>${locked ? '🔒' : done}</span></button>`;
+    return `<button class="btn" data-level="${i}" ${locked ? 'disabled' : ''}><span>${i + 1}. ${l.name}</span><span>${locked ? '🔒' : save.completed[i] ? '✨' : ''}</span></button>`;
   }).join('');
   hud.modal(
     `<h2>Light It Up</h2>
@@ -423,10 +454,8 @@ function openMenu() {
     save = resetSave();
     save.seenIntro = true;
     setMuted(false);
-    hud.setCoins(0);
-    setPalette('warm');
-    hud.setTool('lights', save.unlocked);
-    tool = 'lights';
+    hud.setCoins(save.coins);
+    equip('warm', false);
     hud.closeModal();
     loadLevel(0);
   });
@@ -435,13 +464,13 @@ function openMenu() {
 function showIntro() {
   hud.modal(
     `<h2>Light It Up ✨</h2>
-     <p>The town is dark and the Winter Festival is tonight. String up lights until every house glows!</p>
+     <p>The town is dark and the Winter Festival is tonight. Walk the streets and light up every house!</p>
      <ul>
-       <li><b>Tap</b> a glowing dotted edge to plant your lights.</li>
-       <li><b>Tap again</b> somewhere else to toss a strand there. Keep tapping to chain.</li>
-       <li><b>Tap the same spot twice</b> or ✂ to finish a strand.</li>
-       <li><b>Drag</b> to look around, <b>pinch</b> to zoom, <b>two fingers</b> to pan.</li>
-       <li>Grab floating <b><i class="coin"></i> coins</b> to unlock palettes and decorations.</li>
+       <li><b>Left thumb</b>: walk (WASD on desktop). <b>Drag right side</b>: look around.</li>
+       <li><b>Tap</b> a glowing dotted roof edge to throw your lights and hook them there.</li>
+       <li><b>Tap more spots</b> to string lights between them. ✂ finishes a strand.</li>
+       <li>Pick <b>lights, candles and decorations</b> from the bar at the bottom. Set candles on window sills!</li>
+       <li>Walk into floating <b><i class="coin"></i> coins</b> (or tap high ones) to unlock more.</li>
      </ul>`,
     [{
       label: "Let's go",
@@ -469,7 +498,7 @@ function showWin() {
   hud.modal(
     `<h2>${LEVELS[levelIndex].name} is glowing! ✨</h2>
      <p>Every house is lit up for the festival.${bonus ? ` Street bonus: <b>+${bonus} <i class="coin"></i></b>` : ''}</p>
-     ${hasNext ? '' : '<p>That\'s every street in this prototype — more coming soon!</p>'}`,
+     ${hasNext ? '' : "<p>That's every street in this prototype — more coming soon!</p>"}`,
     [
       { label: 'Keep decorating', onClick: () => hud.closeModal() },
       ...(hasNext ? [{ label: 'Next street →', primary: true, onClick: () => { hud.closeModal(); loadLevel(levelIndex + 1); } }] : []),
@@ -478,41 +507,43 @@ function showWin() {
 }
 
 // ---------------------------------------------------------------------------
-// Main loop (+ adaptive resolution for weaker phones)
+// Main loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let elapsed = 0;
-let perfWindow = { frames: 0, time: 0, checks: 0 };
+let perf = { frames: 0, time: 0, checks: 0 };
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  controls.update();
-  const tg = controls.target;
-  tg.x = clamp(tg.x, -16, 16);
-  tg.z = clamp(tg.z, -16, 16);
-  tg.y = clamp(tg.y, 0.5, 6);
-
+  player.update(dt, hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector());
+  viewModel.update(dt, elapsed, player);
+  updateProjectiles(dt);
   strands.update(dt);
   coins.update(dt, elapsed);
-  decos.update(dt, elapsed);
+  for (const c of coins.items) {
+    if (!c.userData.collecting && c.position.y < 2.2 && Math.hypot(c.position.x - player.pos.x, c.position.z - player.pos.z) < 1.1) {
+      coins.collect(c);
+      sfx.coin();
+      addCoins(1);
+    }
+  }
+  placer.update(dt, elapsed);
   level?.update(dt, elapsed);
-  snow.update(dt, elapsed, tg);
+  snow.update(dt, elapsed, player.pos);
 
   if (save.fx === 'high') composer.render(dt);
   else renderer.render(scene, camera);
 
-  // After a few seconds, drop resolution if the device is struggling.
-  perfWindow.frames++;
-  perfWindow.time += dt;
-  if (perfWindow.time > 3 && perfWindow.checks < 3) {
-    const fps = perfWindow.frames / perfWindow.time;
-    if (fps < 40 && pixelRatio > 1) {
+  perf.frames++;
+  perf.time += dt;
+  if (perf.time > 3 && perf.checks < 3) {
+    if (perf.frames / perf.time < 40 && pixelRatio > 1) {
       pixelRatio = Math.max(1, pixelRatio - 0.5);
       resize();
     }
-    perfWindow = { frames: 0, time: 0, checks: perfWindow.checks + 1 };
+    perf = { frames: 0, time: 0, checks: perf.checks + 1 };
   }
 }
 
@@ -520,16 +551,22 @@ function frame() {
 // Boot
 // ---------------------------------------------------------------------------
 hud.setCoins(save.coins);
-hud.setTool(tool, save.unlocked);
-setPalette(PALETTES[save.palette] && save.unlocked.includes(save.palette) ? save.palette : 'warm');
+equip(save.selected, false);
 loadLevel(clamp(save.level, 0, Math.min(save.maxLevel, LEVELS.length - 1)));
 if (!save.seenIntro) showIntro();
 renderer.setAnimationLoop(frame);
 
-// Dev-only smoke test: /?autotest strings lights around the first house.
+// Dev-only smoke test: /?autotest walks up and strings lights + candles on house 1.
 if (import.meta.env.DEV && location.search.includes('autotest')) {
   hud.closeModal();
-  const [a, b, c, d] = [0, 1, 2, 4].map((k) => level.landmarks[0].segments[k]);
-  for (const p of [a[0], a[1], d[1], b[1], b[0], c[1], a[0]]) tossLights(p.clone(), new THREE.Vector3(0, 1, 0));
+  const lm = level.landmarks[0];
+  const eaves = lm.segments.slice(-6);
+  const style = ITEM_BY_ID.icicle.style;
+  for (const p of [eaves[0][0], eaves[0][1], eaves[4][1], eaves[1][1], eaves[1][0], eaves[2][1], eaves[0][0]]) arriveStrand(p.clone(), { style });
+  player.spawn(-4.5, 5.5, 0.55);
+  const spot = level.nearestWindow(lm.segments[0][0], 2);
+  arriveItem(ITEM_BY_ID.lantern, spot.pos, new THREE.Vector3(0, 1, 0), spot);
+  arriveItem(ITEM_BY_ID.snowman, new THREE.Vector3(-5.5, 0, 3), new THREE.Vector3(0, 1, 0), null);
+  equip('pillars', false);
   console.log('[autotest] lit:', level.landmarks.map((l) => `${l.name}=${l.lit} (${(l.coverage * 100) | 0}%)`).join(', '));
 }

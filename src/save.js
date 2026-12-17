@@ -1,9 +1,9 @@
-const KEY = 'light-it-up-mobile:v1';
+const KEY = 'light-it-up-mobile:v2';
 
 const DEFAULTS = {
-  coins: 0,
-  unlocked: ['warm', 'classic', 'wreath'],
-  palette: 'warm',
+  coins: 5,
+  unlocked: ['warm', 'multi', 'candle', 'wreath'],
+  selected: 'warm',
   level: 0,
   maxLevel: 0,
   rewarded: {},

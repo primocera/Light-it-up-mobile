@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { glowTexture, groundGlow, hdr } from './util.js';
 
 // ---------------------------------------------------------------------------
-// Landmark: something the player lights up (a house, the big tree...).
-// It owns "target" segments (eaves, gable edges, a spiral) sampled into dots.
-// Bulbs near a sample cover it; past `threshold` coverage the landmark is lit.
+// Landmark: something the player lights up (a house, the Town Tree...).
+// It owns target segments (eaves, gables, window sills, a spiral) sampled into
+// glowing dots. Lights near a sample cover it; past `threshold` it's lit.
 // ---------------------------------------------------------------------------
 const DOT_COLOR = new THREE.Color(0xffd27a).multiplyScalar(0.9);
 const _line = new THREE.Line3();
@@ -34,12 +34,8 @@ export class Landmark {
     this.dots = new THREE.Points(
       geo,
       new THREE.PointsMaterial({
-        size: 0.22,
-        map: glowTexture(),
-        vertexColors: true,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        size: 0.22, map: glowTexture(), vertexColors: true, transparent: true,
+        depthWrite: false, blending: THREE.AdditiveBlending,
       }),
     );
     this.dots.renderOrder = 2;
@@ -51,18 +47,17 @@ export class Landmark {
     return c / this.covered.length;
   }
 
-  get progress() {
-    return Math.min(1, this.coverage / this.threshold);
-  }
+  get progress() { return Math.min(1, this.coverage / this.threshold); }
 
-  _mark(bulbs, r2) {
+  _mark(points, radius) {
+    const r2 = radius * radius;
     const colors = this.dots.geometry.attributes.color;
     let changed = false;
     for (let i = 0; i < this.samples.length; i++) {
       if (this.covered[i]) continue;
       const s = this.samples[i];
-      for (let j = 0; j < bulbs.length; j++) {
-        if (s.distanceToSquared(bulbs[j]) < r2) {
+      for (let j = 0; j < points.length; j++) {
+        if (s.distanceToSquared(points[j]) < r2) {
           this.covered[i] = 1;
           colors.setXYZ(i, 0, 0, 0);
           changed = true;
@@ -74,9 +69,9 @@ export class Landmark {
     return changed;
   }
 
-  /** Incremental update after a new strand. Returns 'lit' | 'progress' | null. */
-  applyBulbs(bulbs, radius = 0.65) {
-    const changed = this._mark(bulbs, radius * radius);
+  /** Incremental: returns 'lit' | 'progress' | null. */
+  applyPoints(points, radius) {
+    const changed = this._mark(points, radius);
     if (!this.lit && this.coverage >= this.threshold) {
       this.lit = true;
       return 'lit';
@@ -84,13 +79,13 @@ export class Landmark {
     return changed ? 'progress' : null;
   }
 
-  /** Full recompute (after undo). */
-  recompute(bulbs, radius = 0.65) {
+  /** Full recompute from [[points, radius], ...] (after undo/delete). */
+  recompute(sets) {
     this.covered.fill(0);
     const colors = this.dots.geometry.attributes.color;
     for (let i = 0; i < this.samples.length; i++) colors.setXYZ(i, DOT_COLOR.r, DOT_COLOR.g, DOT_COLOR.b);
     colors.needsUpdate = true;
-    this._mark(bulbs, radius * radius);
+    for (const [pts, r] of sets) this._mark(pts, r);
     this.lit = this.coverage >= this.threshold;
   }
 
@@ -101,9 +96,6 @@ export class Landmark {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared materials
-// ---------------------------------------------------------------------------
 const MAT = {
   roof: () => new THREE.MeshLambertMaterial({ color: 0xeef4ff }),
   snow: () => new THREE.MeshLambertMaterial({ color: 0xe3ecfa }),
@@ -113,16 +105,18 @@ const MAT = {
   trunk: () => new THREE.MeshLambertMaterial({ color: 0x4a3122 }),
   pine: () => new THREE.MeshLambertMaterial({ color: 0x1f4d3a }),
   metal: () => new THREE.MeshLambertMaterial({ color: 0x2b3245 }),
+  trim: () => new THREE.MeshLambertMaterial({ color: 0xf4efe6 }),
 };
 
 // ---------------------------------------------------------------------------
 // House
 // ---------------------------------------------------------------------------
-function buildHouse(def, root, surfaces, animators) {
+function buildHouse(def, ctx) {
+  const { root, surfaces, animators, colliders, windowSpots } = ctx;
   const { x, z, w = 4, d = 3.5, h = 2.6, color = 0xd98c6a } = def;
   const rot = def.face ? Math.atan2(def.face[0] - x, def.face[1] - z) : def.rot ?? 0;
-  const o = 0.28; // roof overhang
-  const rh = d * 0.42; // roof height
+  const o = 0.28;
+  const rh = d * 0.42;
   const halfD = d / 2 + o;
   const E = w / 2 + o;
 
@@ -130,6 +124,7 @@ function buildHouse(def, root, surfaces, animators) {
   g.position.set(x, 0, z);
   g.rotation.y = rot;
   root.add(g);
+  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1 });
 
   const wallMat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
@@ -137,7 +132,6 @@ function buildHouse(def, root, surfaces, animators) {
   g.add(body);
   surfaces.push(body);
 
-  // Gable roof (ridge along local X), snowy white.
   const roofMat = MAT.roof();
   const L = Math.hypot(halfD, rh) + 0.06;
   const a = Math.atan2(rh, halfD);
@@ -162,7 +156,6 @@ function buildHouse(def, root, surfaces, animators) {
     surfaces.push(gable);
   }
 
-  // Chimney with a snow cap.
   const chim = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.3, 0.5), MAT.brick());
   chim.position.set(w * 0.25, h + rh * 0.62 + 0.3, -halfD * 0.38);
   g.add(chim);
@@ -171,15 +164,30 @@ function buildHouse(def, root, surfaces, animators) {
   cap.position.set(chim.position.x, chim.position.y + 0.7, chim.position.z);
   g.add(cap);
 
-  // Windows (dark until lit) + door.
+  // Windows with sills — sills are where candles go.
   const winMat = new THREE.MeshLambertMaterial({ color: 0x141a2e, emissive: 0xffa94d, emissiveIntensity: 0 });
   const winGeo = new THREE.PlaneGeometry(0.62, 0.72);
+  const sillGeo = new THREE.BoxGeometry(0.84, 0.06, 0.2);
+  const trimMat = MAT.trim();
   const wy = h * 0.56;
+  const localTargets = [];
+  const localSpots = [];
+  const V = (px, py, pz) => new THREE.Vector3(px, py, pz);
   const addWin = (px, pz, ry) => {
+    const nx = Math.sin(ry), nz = Math.cos(ry);
+    const tx = Math.cos(ry), tz = -Math.sin(ry);
     const m = new THREE.Mesh(winGeo, winMat);
     m.position.set(px, wy, pz);
     m.rotation.y = ry;
     g.add(m);
+    const sill = new THREE.Mesh(sillGeo, trimMat);
+    sill.position.set(px + nx * 0.09, wy - 0.4, pz + nz * 0.09);
+    sill.rotation.y = ry;
+    g.add(sill);
+    surfaces.push(sill);
+    const sx = px + nx * 0.13, sz = pz + nz * 0.13;
+    localSpots.push({ pos: V(sx, wy - 0.37, sz), normal: V(nx, 0, nz) });
+    localTargets.push([V(sx - tx * 0.3, wy - 0.25, sz - tz * 0.3), V(sx + tx * 0.3, wy - 0.25, sz + tz * 0.3)]);
   };
   const xs = w >= 3.2 ? [-w / 4, w / 4] : [0];
   for (const px of xs) {
@@ -195,29 +203,26 @@ function buildHouse(def, root, surfaces, animators) {
   const glow = groundGlow(0xffa14a, Math.max(w, d) * 2.6, 0);
   g.add(glow);
 
-  // Target segments (local), nudged slightly outward so the dots read clearly.
-  const yE = h + 0.02;
-  const zE = halfD + 0.06;
-  const xE = E + 0.06;
-  const ridge = h + rh + 0.2;
-  const V = (px, py, pz) => new THREE.Vector3(px, py, pz);
-  const local = [
-    [V(-xE, yE, zE), V(xE, yE, zE)], // front eave
-    [V(-xE, yE, -zE), V(xE, yE, -zE)], // back eave
-    [V(-xE, yE, zE), V(-xE, ridge, 0)], // left gable
+  const yE = h + 0.02, zE = halfD + 0.06, xE = E + 0.06, ridge = h + rh + 0.2;
+  localTargets.push(
+    [V(-xE, yE, zE), V(xE, yE, zE)],
+    [V(-xE, yE, -zE), V(xE, yE, -zE)],
+    [V(-xE, yE, zE), V(-xE, ridge, 0)],
     [V(-xE, ridge, 0), V(-xE, yE, -zE)],
-    [V(xE, yE, zE), V(xE, ridge, 0)], // right gable
+    [V(xE, yE, zE), V(xE, ridge, 0)],
     [V(xE, ridge, 0), V(xE, yE, -zE)],
-  ];
+  );
   g.updateMatrixWorld(true);
-  const segments = local.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
+  const segments = localTargets.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
+  for (const s of localSpots) {
+    windowSpots.push({ pos: s.pos.applyMatrix4(g.matrixWorld), normal: s.normal.transformDirection(g.matrixWorld) });
+  }
 
-  const lm = new Landmark({ name: def.name ?? 'Cottage', segments, threshold: 0.55, reward: def.reward ?? 5 });
+  const lm = new Landmark({ name: def.name ?? 'Cottage', segments, threshold: 0.5, reward: def.reward ?? 5 });
 
   let k = 0;
   animators.push((dt, t) => {
-    const target = lm.lit ? 1 : 0;
-    k += (target - k) * Math.min(1, dt * 2.5);
+    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
     winMat.emissiveIntensity = k * (2.4 + 0.15 * Math.sin(t * 4 + x));
     glow.material.opacity = k * 0.55;
   });
@@ -225,13 +230,15 @@ function buildHouse(def, root, surfaces, animators) {
 }
 
 // ---------------------------------------------------------------------------
-// Big town tree (spiral target)
+// Town Tree (spiral target)
 // ---------------------------------------------------------------------------
-function buildBigTree(def, root, surfaces, animators) {
+function buildBigTree(def, ctx) {
+  const { root, surfaces, animators, colliders } = ctx;
   const { x, z, H = 7.5, R = 2.6 } = def;
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   root.add(g);
+  colliders.push({ type: 'circle', x, z, r: R * 0.9 });
 
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.2, 10), MAT.trunk());
   trunk.position.y = 0.6;
@@ -239,11 +246,7 @@ function buildBigTree(def, root, surfaces, animators) {
   surfaces.push(trunk);
 
   const pine = MAT.pine();
-  const tiers = [
-    [R, H * 0.5, 0.6],
-    [R * 0.74, H * 0.42, 0.6 + H * 0.3],
-    [R * 0.48, H * 0.34, 0.6 + H * 0.58],
-  ];
+  const tiers = [[R, H * 0.5, 0.6], [R * 0.74, H * 0.42, 0.6 + H * 0.3], [R * 0.48, H * 0.34, 0.6 + H * 0.58]];
   for (const [r, th, y0] of tiers) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, th, 14), pine);
     cone.position.y = y0 + th / 2;
@@ -257,12 +260,8 @@ function buildBigTree(def, root, surfaces, animators) {
   star.position.y = topY + 0.25;
   g.add(star);
 
-  // Spiral following the tree's silhouette.
   const pts = [];
-  const turns = 3.2;
-  const N = 44;
-  const y0 = 1.0;
-  const y1 = topY - 0.6;
+  const turns = 3.2, N = 44, y0 = 1.0, y1 = topY - 0.6;
   for (let i = 0; i <= N; i++) {
     const t = i / N;
     const y = y0 + t * (y1 - y0);
@@ -290,7 +289,7 @@ function buildBigTree(def, root, surfaces, animators) {
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
-function smallTree(x, z, s, root, surfaces, mats) {
+function smallTree(x, z, s, ctx, mats) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.scale.setScalar(s);
@@ -304,11 +303,12 @@ function smallTree(x, z, s, root, surfaces, mats) {
   const cap = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.5, 8), mats.snow);
   cap.position.y = 2.5;
   g.add(trunk, c1, c2, cap);
-  root.add(g);
-  surfaces.push(c1, c2, cap);
+  ctx.root.add(g);
+  ctx.surfaces.push(c1, c2, cap);
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.55 * s });
 }
 
-function lampPost(x, z, root, surfaces, mats) {
+function lampPost(x, z, ctx, mats) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 2.6, 8), mats.metal);
@@ -318,19 +318,18 @@ function lampPost(x, z, root, surfaces, mats) {
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.2, 8), mats.metal);
   hat.position.y = 2.95;
   g.add(pole, head, hat, groundGlow(0xffc070, 4.5, 0.35));
-  root.add(g);
-  surfaces.push(pole, hat);
+  ctx.root.add(g);
+  ctx.surfaces.push(pole, hat);
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.15 });
 }
 
 // ---------------------------------------------------------------------------
 // Level builder
 // ---------------------------------------------------------------------------
 export function buildLevel(def) {
-  const root = new THREE.Group();
-  const surfaces = [];
-  const animators = [];
+  const ctx = { root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [] };
+  const { root, surfaces } = ctx;
   const landmarks = [];
-
   const mats = { snow: MAT.snow(), trunk: MAT.trunk(), pine: MAT.pine(), metal: MAT.metal() };
 
   const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 48), mats.snow);
@@ -347,7 +346,6 @@ export function buildLevel(def) {
     root.add(road);
   }
 
-  // Snow mounds for softness.
   for (const [mx, mz, ms] of def.mounds ?? []) {
     const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 8), mats.snow);
     m.scale.set(ms * 1.6, ms * 0.45, ms);
@@ -356,16 +354,16 @@ export function buildLevel(def) {
     surfaces.push(m);
   }
 
-  for (const h of def.houses) landmarks.push(buildHouse(h, root, surfaces, animators));
-  if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, root, surfaces, animators));
-  for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, root, surfaces, mats);
-  for (const [lx, lz] of def.lamps ?? []) lampPost(lx, lz, root, surfaces, mats);
+  for (const h of def.houses) landmarks.push(buildHouse(h, ctx));
+  if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
+  for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx, mats);
+  for (const [lx, lz] of def.lamps ?? []) lampPost(lx, lz, ctx, mats);
   for (const lm of landmarks) root.add(lm.dots);
 
   const corners = [];
   for (const lm of landmarks) for (const [a, b] of lm.segments) corners.push(a, b);
 
-  /** Snap a tapped point onto the nearest target corner / edge for fat-finger friendliness. */
+  /** Snap a toss onto the nearest target corner / edge (fat-finger friendly). */
   function snap(p) {
     let best = null;
     let bd = 0.9 * 0.9;
@@ -385,10 +383,21 @@ export function buildLevel(def) {
     return best;
   }
 
+  /** Nearest window sill within `radius` (for candles). */
+  function nearestWindow(p, radius = 0.9) {
+    let best = null;
+    let bd = radius * radius;
+    for (const s of ctx.windowSpots) {
+      const d = s.pos.distanceToSquared(p);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+
   function update(dt, t) {
-    for (const f of animators) f(dt, t);
+    for (const f of ctx.animators) f(dt, t);
     for (const lm of landmarks) lm.tick(dt, t);
   }
 
-  return { root, surfaces, landmarks, snap, update, def };
+  return { root, surfaces, landmarks, colliders: ctx.colliders, snap, nearestWindow, update, def };
 }

@@ -1,14 +1,6 @@
 import * as THREE from 'three';
 import { clamp, easeOutBack } from './util.js';
 
-export const PALETTES = {
-  warm: { name: 'Warm White', cost: 0, colors: [0xffc27a, 0xffd9a0, 0xffb766] },
-  classic: { name: 'Classic', cost: 0, colors: [0xff3b3b, 0x3bff6b, 0x3b7bff, 0xffd23b, 0xff8a3b] },
-  icy: { name: 'Icicle', cost: 10, colors: [0x9fd8ff, 0xffffff, 0x5fb0ff] },
-  candy: { name: 'Candy Cane', cost: 15, colors: [0xff2a4a, 0xffffff] },
-  aurora: { name: 'Aurora', cost: 25, colors: [0x6bffb8, 0x6bd5ff, 0xb36bff, 0xff6bd5] },
-};
-
 const VERT = /* glsl */ `
 uniform float uTime;
 varying vec3 vColor;
@@ -32,22 +24,20 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-const REVEAL_TIME = 0.42; // seconds for a strand to "unspool"
-const SPACING = 0.42; // metres between bulbs
+const REVEAL_TIME = 0.42;
 const WIRE_PTS = 32;
+const BASE_R = 0.1; // bulb geometry radius; style.bulb scales from this
 
 const _m = new THREE.Object3D();
 const _c = new THREE.Color();
 
 /**
- * Manages every string of lights in the level.
- * Tap 1 plants an anchor; each next tap tosses a sagging strand from the
- * previous point to the new one (chaining). Tap the same spot twice or press
- * "End strand" to start a fresh chain.
+ * Every string of lights in the level. First toss plants an anchor; each next
+ * toss strings a sagging strand from the previous point to the new one.
+ * Styles: colors, bulb size, spacing, icicle drops, pine garland.
  */
 export class LightStrands {
-  constructor(scene, capacity = 6000) {
-    this.scene = scene;
+  constructor(scene, capacity = 9000) {
     this.capacity = capacity;
     this.maxLen = 12;
     this.time = 0;
@@ -57,7 +47,7 @@ export class LightStrands {
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
-    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 10, 8), this.material, capacity);
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BASE_R, 10, 8), this.material, capacity);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
@@ -65,6 +55,7 @@ export class LightStrands {
     scene.add(this.mesh);
 
     this.wireMat = new THREE.LineBasicMaterial({ color: 0x0f1d14 });
+    this.garlandMat = new THREE.MeshLambertMaterial({ color: 0x1f5a35 });
     this.wires = new THREE.Group();
     scene.add(this.wires);
 
@@ -75,7 +66,6 @@ export class LightStrands {
     this.marker.visible = false;
     scene.add(this.marker);
 
-    // A few real point lights reused round-robin so fresh strands spill light on the snow.
     this.pool = [];
     for (let i = 0; i < 4; i++) {
       const pl = new THREE.PointLight(0xffc27a, 0, 7, 1.6);
@@ -92,11 +82,10 @@ export class LightStrands {
 
   setBoost(v) { this.material.uniforms.uBoost.value = v; }
 
-  /** Returns { status: 'anchor' | 'strand' | 'ended' | 'tooFar' | 'full', bulbs? } */
-  toss(point, paletteKey) {
+  /** Returns { status: 'anchor'|'strand'|'ended'|'restart'|'full', bulbs? } */
+  toss(point, style) {
     if (!this.anchor) {
-      this.anchor = point.clone();
-      this._showMarker();
+      this._setAnchor(point);
       return { status: 'anchor' };
     }
     const a = this.anchor;
@@ -105,57 +94,79 @@ export class LightStrands {
       this.endChain();
       return { status: 'ended' };
     }
-    if (len > this.maxLen) return { status: 'tooFar' };
+    if (len > this.maxLen) {
+      this._setAnchor(point);
+      return { status: 'restart' };
+    }
 
-    const n = Math.max(2, Math.round(len / SPACING));
-    if (this.mesh.count + n > this.capacity) return { status: 'full' };
-
+    const vertical = Math.abs(point.y - a.y) / len;
+    const sag = Math.min(0.075 * len, 0.55) * (1 - 0.7 * vertical) * (style.garland ? 1.3 : 1);
     const curve = (t, out) => {
       out.lerpVectors(a, point, t);
-      const vertical = Math.abs(point.y - a.y) / len;
-      const sag = Math.min(0.075 * len, 0.55) * (1 - 0.7 * vertical);
       out.y -= sag * 4 * t * (1 - t);
       return out;
     };
 
-    const palette = PALETTES[paletteKey] ?? PALETTES.warm;
-    const start = this.mesh.count;
-    const positions = [];
+    const n = Math.max(2, Math.round(len / style.spacing));
+    const scale = style.bulb / BASE_R;
+    const entries = [];
     for (let i = 0; i < n; i++) {
-      const p = curve((i + 0.5) / n, new THREE.Vector3());
-      positions.push(p);
-      _c.setHex(palette.colors[this.colorCursor++ % palette.colors.length]);
-      this.mesh.setColorAt(start + i, _c);
-      _m.position.copy(p);
+      const t = (i + 0.5) / n;
+      const p = curve(t, new THREE.Vector3());
+      const color = style.colors[this.colorCursor++ % style.colors.length];
+      entries.push({ p, t, color, s: scale });
+      if (style.icicle) {
+        const drops = 1 + ((i * 7 + 3) % 3);
+        for (let k = 0; k < drops; k++) {
+          entries.push({
+            p: p.clone().setY(p.y - 0.13 * (k + 1)),
+            t: t + 0.03 * (k + 1),
+            color: style.colors[(this.colorCursor + k) % style.colors.length],
+            s: scale * (0.9 - k * 0.12),
+          });
+        }
+      }
+    }
+    if (this.mesh.count + entries.length > this.capacity) return { status: 'full' };
+
+    const start = this.mesh.count;
+    entries.forEach((e, i) => {
+      this.mesh.setColorAt(start + i, _c.setHex(e.color));
+      _m.position.copy(e.p);
       _m.scale.setScalar(0.0001);
       _m.updateMatrix();
       this.mesh.setMatrixAt(start + i, _m.matrix);
-    }
-    this.mesh.count = start + n;
+    });
+    this.mesh.count = start + entries.length;
     this.mesh.instanceColor.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
 
     const wirePts = [];
     for (let i = 0; i < WIRE_PTS; i++) wirePts.push(curve(i / (WIRE_PTS - 1), new THREE.Vector3()));
-    const wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), this.wireMat);
+    let wire, wireMax;
+    if (style.garland) {
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wirePts), 40, 0.075, 6, false);
+      wire = new THREE.Mesh(geo, this.garlandMat);
+      wireMax = geo.index.count;
+    } else {
+      wire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(wirePts), this.wireMat);
+      wireMax = WIRE_PTS;
+    }
     wire.geometry.setDrawRange(0, 0);
     this.wires.add(wire);
 
-    // Spill light.
     const pl = this.pool[this.poolIdx];
     this.poolIdx = (this.poolIdx + 1) % this.pool.length;
     pl.position.copy(curve(0.5, new THREE.Vector3()));
     pl.position.y -= 0.2;
-    pl.color.setHex(palette.colors[0]);
+    pl.color.setHex(style.colors[0]);
     pl.intensity = 5;
 
-    const strand = { a: a.clone(), b: point.clone(), start, count: n, positions, wire, born: this.time, light: pl };
+    const strand = { a: a.clone(), start, entries, wire, wireMax, isTube: !!style.garland, born: this.time, light: pl };
     this.strands.push(strand);
     this.animating.add(strand);
-
-    this.anchor = point.clone();
-    this._showMarker();
-    return { status: 'strand', bulbs: positions };
+    this._setAnchor(point);
+    return { status: 'strand', bulbs: entries.map((e) => e.p) };
   }
 
   endChain() {
@@ -163,7 +174,6 @@ export class LightStrands {
     this.marker.visible = false;
   }
 
-  /** Removes the last strand; the chain resumes from that strand's start. */
   undo() {
     const s = this.strands.pop();
     if (!s) {
@@ -176,14 +186,13 @@ export class LightStrands {
     this.wires.remove(s.wire);
     s.wire.geometry.dispose();
     if (!this.strands.some((o) => o.light === s.light)) s.light.intensity = 0;
-    this.anchor = s.a.clone();
-    this._showMarker();
+    this._setAnchor(s.a);
     return true;
   }
 
   allBulbs() {
     const out = [];
-    for (const s of this.strands) out.push(...s.positions);
+    for (const s of this.strands) for (const e of s.entries) out.push(e.p);
     return out;
   }
 
@@ -199,8 +208,9 @@ export class LightStrands {
     this.endChain();
   }
 
-  _showMarker() {
-    this.marker.position.copy(this.anchor);
+  _setAnchor(p) {
+    this.anchor = p.clone();
+    this.marker.position.copy(p);
     this.marker.visible = true;
   }
 
@@ -208,20 +218,21 @@ export class LightStrands {
     this.time += dt;
     this.material.uniforms.uTime.value = this.time;
     if (this.marker.visible) this.marker.scale.setScalar(1 + 0.25 * Math.sin(this.time * 6));
-
     if (!this.animating.size) return;
+
     for (const s of this.animating) {
-      const p = clamp((this.time - s.born) / REVEAL_TIME, 0, 1.3);
-      for (let i = 0; i < s.count; i++) {
-        const ti = (i + 0.5) / s.count;
-        const k = clamp((p * 1.2 - ti) * 5, 0, 1);
-        _m.position.copy(s.positions[i]);
-        _m.scale.setScalar(Math.max(0.0001, k < 1 ? easeOutBack(k) : 1));
+      const p = clamp((this.time - s.born) / REVEAL_TIME, 0, 1.4);
+      s.entries.forEach((e, i) => {
+        const k = clamp((p * 1.2 - e.t) * 5, 0, 1);
+        _m.position.copy(e.p);
+        _m.scale.setScalar(Math.max(0.0001, (k < 1 ? easeOutBack(k) : 1) * e.s));
         _m.updateMatrix();
         this.mesh.setMatrixAt(s.start + i, _m.matrix);
-      }
-      s.wire.geometry.setDrawRange(0, Math.ceil(clamp(p * 1.2, 0, 1) * WIRE_PTS));
-      if (p >= 1.3) this.animating.delete(s);
+      });
+      const w = clamp(p * 1.2, 0, 1);
+      if (s.isTube) s.wire.geometry.setDrawRange(0, Math.ceil((w * s.wireMax) / 3) * 3);
+      else s.wire.geometry.setDrawRange(0, Math.ceil(w * s.wireMax));
+      if (p >= 1.4) this.animating.delete(s);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }

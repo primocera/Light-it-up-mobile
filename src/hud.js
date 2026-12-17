@@ -10,11 +10,10 @@ export class Hud {
       coins: $('coin-count'),
       toast: $('toast'),
       deco: $('deco-panel'),
-      paletteName: $('palette-name'),
-      swatch: $('palette-swatch'),
+      hotbar: $('hotbar'),
+      holding: $('holding'),
       modal: $('modal'),
       card: $('modal-card'),
-      tools: [...document.querySelectorAll('.tool')],
     };
     this._toastTimer = 0;
     this.el.modal.addEventListener('click', (e) => {
@@ -38,17 +37,35 @@ export class Hud {
     }
   }
 
-  setTool(tool, unlocked) {
-    for (const b of this.el.tools) {
-      b.classList.toggle('active', b.dataset.tool === tool);
-      b.classList.toggle('locked', b.dataset.tool !== 'lights' && !unlocked.includes(b.dataset.tool));
+  /** Build the scrollable hotbar of everything you can hold. */
+  renderHotbar(items, unlocked, selected, onPick) {
+    const bar = this.el.hotbar;
+    const prevScroll = bar.scrollLeft;
+    bar.innerHTML = '';
+    let lastKind = null;
+    for (const it of items) {
+      if (lastKind && it.kind !== lastKind) {
+        const sep = document.createElement('div');
+        sep.className = 'hotbar-sep';
+        bar.appendChild(sep);
+      }
+      lastKind = it.kind;
+      const owned = unlocked.includes(it.id);
+      const b = document.createElement('button');
+      b.className = `slot${it.id === selected ? ' active' : ''}${owned ? '' : ' locked'}`;
+      b.innerHTML = `<b>${it.icon}</b><span>${it.name}</span>${owned ? '' : `<em><i class="coin"></i>${it.cost}</em>`}`;
+      b.addEventListener('click', () => onPick(it.id));
+      bar.appendChild(b);
     }
+    bar.scrollLeft = prevScroll;
   }
 
-  setPalette(p) {
-    this.el.paletteName.textContent = p.name;
-    const stops = p.colors.map((c) => `#${c.toString(16).padStart(6, '0')}`);
-    this.el.swatch.style.background = stops.length > 1 ? `conic-gradient(${stops.join(',')},${stops[0]})` : stops[0];
+  scrollToSelected() {
+    this.el.hotbar.querySelector('.slot.active')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }
+
+  setHolding(def) {
+    this.el.holding.textContent = def.name;
   }
 
   showDecoPanel(v) { this.el.deco.hidden = !v; }
@@ -61,7 +78,6 @@ export class Hud {
     this._toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 
-  /** html: card body; actions: [{label, primary?, onClick, disabled?}] */
   modal(html, actions = [], { dismissable = true } = {}) {
     this._dismissable = dismissable;
     this.el.card.innerHTML = html;
