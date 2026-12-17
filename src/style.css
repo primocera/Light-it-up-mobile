@@ -772,3 +772,31 @@ body.touch .actions { grid-template-columns: auto auto; }
 .slash polyline { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
   filter: drop-shadow(0 0 6px rgba(200, 220, 255, 0.9)); animation: slashfade 0.38s ease-out forwards; }
 @keyframes slashfade { from { opacity: 1; stroke-width: 6; } to { opacity: 0; stroke-width: 1; } }
+
+/* NPC speech box */
+.dialog {
+  position: absolute;
+  left: 50%;
+  top: calc(64px + var(--safe-t));
+  transform: translateX(-50%);
+  width: min(92vw, 520px);
+  padding: 10px 16px 12px;
+  border-radius: 18px;
+  background: #f6efdc;
+  border: 3px solid #fffaf0;
+  box-shadow: 0 8px 24px rgba(20, 16, 50, 0.35);
+  color: #4a3622;
+  font-family: "Fredoka", ui-rounded, system-ui, sans-serif;
+  z-index: 5;
+  pointer-events: auto;
+}
+.dialog[hidden] { display: none; }
+.dialog.in { animation: dlgin 0.3s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes dlgin { from { opacity: 0; transform: translate(-50%, -8px) scale(0.96); } }
+.dlg-name { font-weight: 700; font-size: 13px; color: #b0412e; letter-spacing: 0.03em; text-transform: uppercase; }
+.dlg-text { font-size: 15px; line-height: 1.35; font-weight: 500; }
+.dlg-next { text-align: right; font-size: 12px; font-weight: 700; color: #8a6a40; margin-top: 2px; animation: twinkle 1.2s ease-in-out infinite; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .dialog { top: calc(52px + var(--safe-t)); padding: 7px 14px 9px; width: min(70vw, 520px); }
+  .dlg-text { font-size: 14px; }
+}

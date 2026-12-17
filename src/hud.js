@@ -23,6 +23,7 @@ export class Hud {
       banner: $('banner'),
       map: $('map'),
       modal: $('modal'),
+      dialog: $('dialog'),
       card: $('modal-card'),
     };
     this._toastTimer = 0;
@@ -207,6 +208,22 @@ export class Hud {
   hideMap() { this.el.map.hidden = true; }
 
   get mapOpen() { return !this.el.map.hidden; }
+
+  /** NPC speech box. onNext → shows a ▸ and tapping it calls onNext. */
+  say(name, text, onNext = null) {
+    const d = this.el.dialog;
+    d.innerHTML = `<div class="dlg-name">${name}</div><div class="dlg-text">${text}</div>${onNext ? '<div class="dlg-next">Tap ▸</div>' : ''}`;
+    d.hidden = false;
+    d.classList.toggle('tappable', !!onNext);
+    d.classList.remove('in');
+    void d.offsetWidth;
+    d.classList.add('in');
+    d.onclick = onNext ? (e) => { e.stopPropagation(); onNext(); } : null;
+  }
+
+  hideSay() { this.el.dialog.hidden = true; this.el.dialog.onclick = null; }
+
+  get sayOpen() { return !this.el.dialog.hidden; }
 
   /** Quick white slash streak along a swipe path. */
   slash(path) {

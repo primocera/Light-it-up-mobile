@@ -13,7 +13,8 @@ const RAW_LEVELS = [
     subtitle: 'Light up the 5 cabins in the hollow',
     goal: 0.7,
     spawn: [0, 12, 0],
-    merchant: [7.5, 9.5, -0.7],
+    // Chapter 1 has no shop: Old Pip walks you through the basics.
+    guide: [2.6, 9.6],
     roads: [{ x: 0, z: 4.2, w: 44, l: 3.2 }],
     houses: [
       { name: 'Birch Cabin', x: -10.5, z: -2, w: 7, d: 5, h: 3.0, color: 0x8c7f86, face: [0, 9] },
@@ -39,7 +40,8 @@ const RAW_LEVELS = [
     subtitle: 'Light up the 6 cabins along the lane',
     goal: 0.72,
     spawn: [-19, 0, -Math.PI / 2],
-    merchant: [-15, -4.5, 0],
+    // Hazel the shopkeeper sells lights from the porch of her house.
+    shopHouse: 'Brook House',
     roads: [{ x: 0, z: 0, w: 48, l: 3.4 }],
     houses: [
       { name: 'Miller Cabin', x: -9, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x857d8c, face: [-9, 0] },
@@ -65,7 +67,7 @@ const RAW_LEVELS = [
     subtitle: 'Light up the 7 cabins around the ridge',
     goal: 0.74,
     spawn: [0, 13, 0],
-    merchant: [6.5, 10.5, -0.8],
+    shopHouse: 'Wren Cabin',
     roads: [
       { x: 0, z: -3, w: 12, l: 12 },
       { x: 0, z: 9, w: 3, l: 14 },
@@ -95,7 +97,7 @@ const RAW_LEVELS = [
     subtitle: 'Light 6 buildings and the Town Tree',
     goal: 0.76,
     spawn: [0, 17, 0],
-    merchant: [-5.5, 14, 0.6],
+    shopHouse: 'Toy Shop',
     roads: [
       { x: 0, z: 0, w: 10, l: 10 },
       { x: 0, z: 0, w: 46, l: 2.8 },
@@ -126,7 +128,7 @@ const RAW_LEVELS = [
     subtitle: 'Light 7 shops and the Market Tree',
     goal: 0.78,
     spawn: [-21, 0, -Math.PI / 2],
-    merchant: [-17, -4.5, 0],
+    shopHouse: 'Candle Shop',
     roads: [{ x: 0, z: 0, w: 50, l: 3.6 }],
     bigTree: { name: 'Market Tree', x: 0, z: 8.5, H: 7, R: 2.4 },
     houses: [
@@ -161,7 +163,7 @@ const xz = ([x, z, ...rest]) => [x * SPREAD, z * SPREAD, ...rest];
 function spread(L) {
   const o = { ...L };
   o.spawn = xz(L.spawn);
-  if (L.merchant) o.merchant = xz(L.merchant);
+  if (L.guide) o.guide = xz(L.guide);
   o.roads = (L.roads ?? []).map((r) => ({ ...r, x: r.x * SPREAD, z: r.z * SPREAD, w: r.w * SPREAD, l: r.l * SPREAD }));
   o.houses = L.houses.map((h) => ({ ...h, x: h.x * SPREAD, z: h.z * SPREAD, face: h.face && [h.face[0] * SPREAD, h.face[1] * SPREAD] }));
   if (L.bigTree) o.bigTree = { ...L.bigTree, x: L.bigTree.x * SPREAD, z: L.bigTree.z * SPREAD };

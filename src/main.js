@@ -138,6 +138,8 @@ function loadLevel(i) {
   projectiles.length = 0;
   pendingToss = null;
   hud.showDecoPanel(false);
+  hud.hideSay();
+  tutWait = 1.2;
   controls.reset();
   levelIndex = i;
   townDone = !!save.completed[i];
@@ -324,6 +326,11 @@ function handleTap(x, y) {
   raycaster.setFromCamera(ndc, camera);
 
   const hit = raycaster.intersectObjects(level.surfaces, false)[0];
+  if (hit && level.guide && hit.object === level.guide.hit) {
+    const st = TUT[Math.min(save.tut ?? 0, TUT.length - 1)];
+    hud.say('Old Pip', st.say, () => hud.hideSay());
+    return;
+  }
   if (hit && level.merchant?.meshes.includes(hit.object) && hit.point.distanceTo(player.pos) < 8) {
     openMerchant();
     return;
@@ -380,6 +387,7 @@ function releaseToss() {
     sfx.denied();
     hud.toast('Too far to throw — walk closer', 1400);
   } else if (res === 'ended') {
+    tutEvent('cut');
     sfx.undo();
     hud.toast('Strand finished', 1000);
   } else if (res === 'first' || res === 'chain') {
@@ -388,6 +396,7 @@ function releaseToss() {
 }
 
 strands.onArrive = ({ mode, section }) => {
+  tutEvent(mode === 'first' ? 'hook' : 'span');
   if (mode === 'first') {
     sfx.anchor();
     if (hintStage === 0) { hud.toast('Hooked! Now toss along the roof edge to hang lights'); hintStage = 1; }
@@ -459,6 +468,7 @@ function onLightsAdded(points, radius) {
 }
 
 function onLandmarkLit(lm, idx) {
+  if (lm.kind === 'house') tutEvent('lit');
   const key = `${levelIndex}:${idx}`;
   setTimeout(() => sfx.lit(), 200);
   if (!save.rewarded[key]) {
@@ -527,6 +537,7 @@ document.getElementById('btn-toss').addEventListener('click', () => {
 });
 
 document.getElementById('btn-end').addEventListener('click', () => {
+  if (strands.anchor) tutEvent('cut');
   strands.endChain();
   hud.toast('Strand finished', 1000);
 });
@@ -562,7 +573,7 @@ document.getElementById('deco-panel').addEventListener('click', (e) => {
 });
 
 document.getElementById('btn-coins').addEventListener('click', () =>
-  hud.toast(`You have ${save.coins} coins. Buy new lights at the merchant's cart.`),
+  hud.toast(`You have ${save.coins} coins. Hazel sells new lights from her porch in Frostbrook Lane.`),
 );
 document.getElementById('btn-menu').addEventListener('click', openMenu);
 document.getElementById('btn-map').addEventListener('click', openMap);
@@ -647,6 +658,7 @@ function trySlash(path) {
         sfx.snip();
         if (kind === 'tail') {
           strands.cutTail();
+          tutEvent('cut');
           hud.toast('Snip! Strand finished', 1000);
         } else {
           strands.cutSection(sec);
@@ -737,13 +749,65 @@ function addFootprint() {
   prints.instanceMatrix.needsUpdate = true;
 }
 
+// ---------------------------------------------------------------------------
+// Chapter 1 tutorial with Old Pip, and meeting Hazel the shopkeeper.
+// ---------------------------------------------------------------------------
+const TUT = [
+  { say: "Evening! I'm Old Pip. The festival is tonight and the whole hollow is dark. Let's light it up together!", next: true },
+  { say: TOUCH ? 'Use the stick on the left to walk over to Birch Cabin.' : 'Walk over to Birch Cabin (WASD).', done: () => level.landmarks[0].samples[0].distanceTo(player.pos) < 9 },
+  { say: TOUCH ? 'Tap the edge of the roof to hook your lights on.' : 'Click the edge of the roof to hook your lights on.', event: 'hook' },
+  { say: TOUCH ? 'Now tap further along the edge. The lights hang between the hooks.' : 'Now click further along the edge. The lights hang between the hooks.', event: 'span' },
+  { say: TOUCH ? 'Keep going until the whole cabin glows! Tip: hold still, then drag down to pull the rope tighter.' : 'Keep going until the whole cabin glows! Tip: scroll to pull the rope tighter.', event: 'lit' },
+  { say: TOUCH ? 'Lovely! Now slash across the rope in your paws to cut it.' : 'Lovely! Press R to cut the rope in your paws.', event: 'cut' },
+  { say: TOUCH ? 'Flick up to jump. Bounce on a trampoline to get up onto the roofs!' : 'Press Space to jump. Bounce on a trampoline to get up onto the roofs!', event: 'jump' },
+  { say: 'Now light up the other cabins to fill the cheer meter, and grab coins on the way. My friend Hazel in Frostbrook Lane sells new lights!', next: true },
+];
+const tutFired = new Set();
+let tutWait = 0;
+const tutActive = () => levelIndex === 0 && (save.tut ?? 0) < TUT.length;
+
+function tutEvent(name) {
+  tutFired.add(name);
+  if (!tutActive()) return;
+  if (TUT[save.tut ?? 0].event === name) tutAdvance();
+}
+function tutAdvance() {
+  save.tut = (save.tut ?? 0) + 1;
+  persist();
+  hud.hideSay();
+  tutWait = 0.7; // a beat before the next line
+}
+function tutShow() {
+  const st = TUT[save.tut ?? 0];
+  if (st.event && tutFired.has(st.event)) { tutAdvance(); return; }
+  hud.say('Old Pip', st.say, st.next ? () => tutAdvance() : null);
+}
+function updateTutorial(dt) {
+  if (!tutActive() || hud.modalOpen) return;
+  if (tutWait > 0) { tutWait -= dt; if (tutWait <= 0) tutShow(); return; }
+  const st = TUT[save.tut ?? 0];
+  if (!hud.sayOpen) tutShow();
+  else if (st.done?.()) tutAdvance();
+}
+
+// Hazel greets you the first time you walk up to her porch.
+function updateKeeperMeet() {
+  const m = level?.merchant;
+  if (!m || save.metKeeper || hud.modalOpen) return;
+  if (m.pos.distanceTo(player.pos) < 7) {
+    save.metKeeper = true;
+    persist();
+    hud.say('Hazel', `Oh, hello! You must be the one who lit up Pinewood Hollow. I'm Hazel, and this is ${TOWN_NAME} Hardware. Come by my porch any time for new lights!`, () => { hud.hideSay(); openMerchant(); });
+  }
+}
+
 function doJump() {
-  if (player.jump()) sfx.jump();
+  if (player.jump()) { sfx.jump(); tutEvent('jump'); }
 }
 document.getElementById('btn-jump').addEventListener('click', doJump);
 player.autoJump = TOUCH;
-player.onJump = () => sfx.jump();
-player.onBounce = () => sfx.boing();
+player.onJump = () => { sfx.jump(); tutEvent('jump'); };
+player.onBounce = () => { sfx.boing(); tutEvent('jump'); };
 player.onLand = (v) => { if (v > 3) sfx.land(Math.min(1, v / 9)); };
 
 function toggleView() {
@@ -805,7 +869,7 @@ function showIntro() {
        <li>Lamp posts and parked cars can be decorated too.</li>
        <li>PC: <b>scroll wheel</b> pulls the rope tighter or looser, <b>R</b> cuts the strand, <b>V</b> switches to first person, <b>F</b> or click tosses.</li>
        <li>Fill the <b>cheer meter</b> to unlock the next town on the <b>map</b>.</li>
-       <li>Lit houses pay <b><i class="coin"></i> coins</b>. Spend them at the <b>merchant's cart</b> on new lights.</li>
+       <li>Lit houses pay <b><i class="coin"></i> coins</b>. Spend them at <b>Hazel's porch shop</b> (from Frostbrook Lane on) on new lights.</li>
      </ul>`,
     [{
       label: "Let's go",
@@ -846,6 +910,8 @@ function frame() {
   strands.update(dt, player.handWorld(_hand));
   updateSpill(dt);
   updateCoins(dt);
+  updateTutorial(dt);
+  updateKeeperMeet();
   decorTimer -= dt;
   if (decorDirty && decorTimer <= 0 && !strands.busy) { decorTimer = 1.5; saveDecor(); }
   const holding = !!strands.anchor || strands.busy;
@@ -878,11 +944,13 @@ function frame() {
 hud.setCoins(save.coins);
 equip(save.selected, false);
 loadLevel(clamp(save.level, 0, Math.min(save.maxLevel, LEVELS.length - 1)));
-if (!save.seenIntro) showIntro();
+// First launch: Old Pip's tutorial in chapter 1 replaces the old intro card.
+if (!save.seenIntro && levelIndex !== 0) showIntro();
+save.seenIntro = true;
 renderer.setAnimationLoop(frame);
 
 if (import.meta.env.DEV) {
-  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash };
+  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
   const nq = new URLSearchParams(location.search).get('night');
   if (nq !== null) atmosphere.setNight(+nq);
 }
@@ -917,7 +985,7 @@ if (import.meta.env.DEV && location.search.includes('autotest')) {
     };
     setTimeout(next, 600);
   } else {
-    const mp = level.merchant.pos;
+    const mp = level.merchant?.pos ?? player.pos;
     const sx = mp.x - 2, sz = mp.z + 3;
     player.spawn(sx, sz, Math.atan2(-(mp.x - sx), -(mp.z - sz)));
   }

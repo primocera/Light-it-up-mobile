@@ -625,6 +625,7 @@ function buildHouse(def, ctx) {
   ctx.doors.push({
     pos: V(doorX, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld),
     normal: V(0, 0, 1).transformDirection(g.matrixWorld),
+    porch, deckY: porch ? 0.34 : 0, rot,
   });
 
   const lm = new Landmark({ name: def.name ?? 'Cabin', segments, threshold: 0.5, reward: def.reward ?? 5 });
@@ -1097,78 +1098,96 @@ function forestRing(ctx, def) {
 // ---------------------------------------------------------------------------
 // Merchant's light cart (unlit: plain spools, no glow)
 // ---------------------------------------------------------------------------
-function buildMerchant([x, z, rot], ctx) {
-  const g = new THREE.Group();
-  g.position.set(x, 0, z);
-  g.rotation.y = rot;
-  ctx.root.add(g);
-  ctx.colliders.push({ type: 'box', x, z, rot, hw: 1.5, hd: 1.0 });
+/** A critter NPC (same kind as the ferret, different fur), facing `face`. */
+function critter(colors, x, y, z, face, ctx, scale = 1.05) {
+  const c = new Ferret({ colors });
+  c.group.position.set(x, y, z);
+  c.group.rotation.y = Math.atan2(-(face.x - x), -(face.z - z));
+  c.group.scale.setScalar(scale);
+  ctx.root.add(c.group);
+  ctx.animators.push((dt) => c.update(dt, 0, 0));
+  return c;
+}
 
-  const wood = new THREE.MeshLambertMaterial({ color: 0x7a5236 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x3e2a22 });
-  const red = new THREE.MeshLambertMaterial({ color: 0xa8323f });
-  const cream = new THREE.MeshLambertMaterial({ color: 0xe8e0cc });
-  const meshes = [];
-  const add = (geo, mat, px, py, pz, surface = true) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(px, py, pz);
-    m.castShadow = true;
-    g.add(m);
-    meshes.push(m);
-    if (surface) ctx.surfaces.push(m);
-    return m;
-  };
-  add(new THREE.BoxGeometry(2.8, 0.9, 1.4), wood, 0, 0.75, 0);
-  add(new THREE.BoxGeometry(2.9, 0.08, 1.5), dark, 0, 1.24, 0);
-  for (const s of [-1, 1]) {
-    const wheel = add(new THREE.CylinderGeometry(0.38, 0.38, 0.1, 16), dark, s * 1.0, 0.38, 0.75, false);
-    wheel.rotation.x = Math.PI / 2;
-  }
-  for (const [px, pz] of [[-1.35, -0.65], [1.35, -0.65], [-1.35, 0.65], [1.35, 0.65]]) {
-    add(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 6), dark, px, 1.95, pz);
-  }
-  for (let i = 0; i < 7; i++) {
-    const stripe = add(new THREE.BoxGeometry(3.1 / 7, 0.06, 1.8), i % 2 ? cream : red, -1.55 + (i + 0.5) * (3.1 / 7), 2.78, 0.1);
-    stripe.rotation.x = 0.18;
-  }
-  const awningSnow = add(new THREE.BoxGeometry(3.0, 0.06, 1.5), ctx.mats.roofSnow, 0, 2.85, 0.02, false);
-  awningSnow.rotation.x = 0.18;
-  const spool = new THREE.TorusGeometry(0.16, 0.05, 8, 16);
-  const spoolMat = new THREE.MeshLambertMaterial({ color: 0x2f5a35 });
-  for (let i = 0; i < 5; i++) {
-    const m = new THREE.Mesh(spool, spoolMat);
-    m.position.set(-1.0 + i * 0.5, 1.45, 0.25);
-    m.rotation.x = -0.4;
-    g.add(m);
-  }
-  // The shopkeeper: another little critter of the ferret's kind (a dark mink
-  // in a red bobble hat), not a person.
-  const keeper = new Ferret({ colors: { fur: 0x5a3a2a, furDark: 0x2e1d16, cream: 0xd9c2a0, coat: 0x7a2630, coatDark: 0x5a1a22, collar: 0xf1ece4 } });
-  keeper.group.position.set(0, 0.62, -0.55); // stands on a crate behind the counter
-  keeper.group.rotation.y = Math.PI; // faces the customer side (+z)
-  keeper.group.scale.setScalar(1.3);
-  g.add(keeper.group);
-  const hatMat = new THREE.MeshLambertMaterial({ color: 0xc8303c });
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 12), hatMat);
-  hat.position.set(0, 1.08, 0.01);
+/** Invisible tap target so NPCs/shops can be tapped. */
+function tapBox(ctx, x, y, z, w, h, d) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
+  m.position.set(x, y, z);
+  ctx.root.add(m);
+  ctx.surfaces.push(m);
+  return m;
+}
+
+function signTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 160;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e9dcc0'; g.fillRect(0, 0, 512, 160);
+  g.strokeStyle = '#5b4630'; g.lineWidth = 14; g.strokeRect(7, 7, 498, 146);
+  g.fillStyle = '#7a2630';
+  g.font = 'bold 54px Georgia, serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const words = text.split(' ');
+  if (words.length > 1) { g.fillText(words[0], 256, 56); g.fillText(words.slice(1).join(' '), 256, 112); } else g.fillText(text, 256, 80);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Hazel's shop: she stands on the porch (or doorstep) of her house with a
+ * crate of light coils, under a hanging "Bellflower Hardware" sign.
+ */
+function buildShopHouse(door, townName, ctx) {
+  const n = door.normal;
+  const out = door.porch ? 1.1 : 1.0;
+  const px = door.pos.x + n.x * out, pz = door.pos.z + n.z * out;
+  const customer = new THREE.Vector3(px + n.x * 3, 0, pz + n.z * 3);
+  const keeper = critter({ fur: 0x5a3a2a, furDark: 0x2e1d16, cream: 0xd9c2a0, coat: 0x7a2630, coatDark: 0x5a1a22, collar: 0xf1ece4 },
+    px + n.z * 0.7, door.deckY, pz - n.x * 0.7, customer, ctx, 1.1);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 12), new THREE.MeshLambertMaterial({ color: 0xc8303c }));
+  hat.position.set(0, 0.29, 0.01);
   hat.rotation.x = -0.25;
-  const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cream);
-  bobble.position.set(0, 1.26, -0.05);
+  const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshLambertMaterial({ color: 0xf4f0e8 }));
+  bobble.position.set(0, 0.47, -0.05);
   keeper.head.add(hat, bobble);
-  hat.position.sub(keeper.head.position);
-  bobble.position.sub(keeper.head.position);
-  ctx.animators.push((dt) => keeper.update(dt, 0, 0));
-  meshes.push(...keeper.group.children.filter((c) => c.isMesh));
-
-  g.updateMatrixWorld(true);
-  const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
+  // Crate of coils beside her.
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.5), new THREE.MeshLambertMaterial({ color: 0x8a5a36 }));
+  crate.position.set(px - n.z * 0.5, door.deckY + 0.23, pz + n.x * 0.5);
+  crate.rotation.y = door.rot;
+  crate.castShadow = true;
+  ctx.root.add(crate);
+  const coilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc27a).multiplyScalar(1.4) });
+  for (let i = 0; i < 3; i++) {
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 14), coilMat);
+    coil.position.set(crate.position.x + (i - 1) * 0.18 * Math.cos(door.rot), door.deckY + 0.5, crate.position.z - (i - 1) * 0.18 * Math.sin(door.rot));
+    coil.rotation.set(-1.2, door.rot, 0);
+    ctx.root.add(coil);
+  }
+  // Hanging sign.
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.47), new THREE.MeshLambertMaterial({ map: signTexture(`${townName} Hardware`), side: THREE.DoubleSide, emissive: 0x3a2a18, emissiveIntensity: 0.4 }));
+  sign.position.set(px + n.x * 0.6 - n.z * 1.4, door.deckY + 2.0, pz + n.z * 0.6 + n.x * 1.4);
+  sign.rotation.y = door.rot;
+  ctx.root.add(sign);
+  const hit = tapBox(ctx, px, door.deckY + 0.9, pz, 2.2, 1.8, 2.2);
   return {
-    meshes,
-    pos: W(0, 0, 1.6),
-    sign: W(0, 3.2, 0.5),
-    awning: [W(-1.55, 2.62, 0.95), W(1.55, 2.62, 0.95)],
-    posts: [W(-1.35, 2.7, -0.65), W(-1.35, 2.62, 0.95), W(1.35, 2.62, 0.95), W(1.35, 2.7, -0.65)],
+    meshes: [hit, crate, sign],
+    pos: new THREE.Vector3(px + n.x * 1.2, 0, pz + n.z * 1.2),
+    keeper,
   };
+}
+
+/** Old Pip, the chapter-1 guide: a silver-furred elder critter in a scarf. */
+function buildGuide([x, z], spawn, ctx) {
+  const face = new THREE.Vector3(spawn[0], 0, spawn[1]);
+  const pip = critter({ fur: 0xa8a2a0, furDark: 0x5e5858, cream: 0xe8e2da, coat: 0x3f5a46, coatDark: 0x2c4232, collar: 0xb83a3a }, x, 0, z, face, ctx, 0.95);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 6, 16), new THREE.MeshLambertMaterial({ color: 0xc23b3b }));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.set(0, -0.12, 0);
+  pip.head.add(scarf);
+  const hit = tapBox(ctx, x, 0.6, z, 1.0, 1.2, 1.0);
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.35 });
+  return { pip, hit, pos: new THREE.Vector3(x, 0, z) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1252,7 +1271,12 @@ export function buildLevel(def) {
   for (const f of def.fences ?? []) fence(f, ctx);
   forestRing(ctx, def);
   for (const lm of landmarks) root.add(lm.dots);
-  const merchant = def.merchant ? buildMerchant(def.merchant, ctx) : null;
+  let merchant = null;
+  if (def.shopHouse) {
+    const hi = def.houses.findIndex((h) => h.name === def.shopHouse);
+    if (hi >= 0) merchant = buildShopHouse(ctx.doors[hi], def.townName ?? 'Bellflower', ctx);
+  }
+  const guide = def.guide ? buildGuide(def.guide, def.spawn, ctx) : null;
 
   const corners = [];
   for (const lm of landmarks) for (const [a, b] of lm.segments) corners.push(a, b);
@@ -1316,6 +1340,6 @@ export function buildLevel(def) {
 
   return {
     root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
-    merchant, doors: ctx.doors, coins,
+    merchant, guide, doors: ctx.doors, coins,
   };
 }
