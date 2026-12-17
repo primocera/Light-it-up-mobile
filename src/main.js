@@ -79,6 +79,8 @@ const controls = new TouchControls(canvas, {
   onLook: (dx, dy, touch) => player.look(dx, dy, touch),
   onFlickUp: () => doJump(),
   onSlash: (path) => trySlash(path),
+  onTension: (dy) => dragTension(dy),
+  canTension: () => !!strands.anchor || strands.placed.length > 0,
   onFirstInput: unlockAudio,
   joy: document.getElementById('joy'),
   knob: document.getElementById('joy-knob'),
@@ -145,6 +147,16 @@ function loadLevel(i) {
   scene.add(level.root);
   player.colliders = level.colliders;
   player.surfaces = level.surfaces;
+  // Floating coins: skip ones already collected; lift any that would sit inside a roof.
+  const taken = new Set(save.coinsTaken?.[i] ?? []);
+  for (const c of level.coins) {
+    if (taken.has(c.userData.i)) { c.visible = false; c.userData.taken = true; continue; }
+    if (c.userData.base > 2) {
+      const roofTop = player.supportAt(c.position.x, c.position.z, 100);
+      if (roofTop > c.userData.base - 0.8) c.userData.base = roofTop + 0.9;
+      c.position.y = c.userData.base;
+    }
+  }
   player.spawn(...def.spawn);
 
   hud.setLevel(def.name);
@@ -555,12 +567,26 @@ window.addEventListener('keydown', (e) => {
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
   if (hud.modalOpen) return;
-  const t = strands.adjustTension(e.deltaY < 0 ? 0.1 : -0.1);
+  setTension(strands.adjustTension(e.deltaY < 0 ? 0.1 : -0.1));
+}, { passive: false });
+
+// Phones: hold still, then drag down to tighten / up to loosen (like the PC game).
+let tensionAcc = 0;
+function dragTension(dy) {
+  if (dy === 0) { tensionAcc = 0; setTension(strands.tension); return; }
+  tensionAcc += dy;
+  if (Math.abs(tensionAcc) < 18) return;
+  const step = tensionAcc > 0 ? 0.1 : -0.1;
+  tensionAcc = 0;
+  setTension(strands.adjustTension(step));
+}
+
+function setTension(t) {
   recomputeCoverage();
   const bars = Math.round(t * 10);
   hud.toast(`Rope ${t >= 0.95 ? 'pulled tight' : t <= 0.05 ? 'loose' : 'tension'}  ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}`, 900);
   sfx.tension(t);
-}, { passive: false });
+}
 
 // ---------------------------------------------------------------------------
 // Slash to cut: a fast swipe whose path crosses a rope on screen.
@@ -623,12 +649,46 @@ function updateSpill(dt) {
   strands.haloMat.uniforms.uOpacity.value = 0.42 + 0.3 * atmosphere.night;
 }
 
+// Coins: spin, bob, and pop with a sparkle when you touch one.
+const burstMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffe08a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+const bursts = [];
+const _chest = new THREE.Vector3();
+function updateCoins(dt) {
+  if (!level) return;
+  _chest.set(player.pos.x, player.pos.y + 0.55, player.pos.z);
+  for (const c of level.coins) {
+    if (c.userData.taken) continue;
+    c.rotation.y += dt * 2.6;
+    c.position.y = c.userData.base + Math.sin(elapsed * 2 + c.userData.phase) * 0.1;
+    if (c.position.distanceToSquared(_chest) < 0.8 * 0.8) {
+      c.userData.taken = true;
+      c.visible = false;
+      (save.coinsTaken ??= {})[levelIndex] = [...(save.coinsTaken[levelIndex] ?? []), c.userData.i];
+      addCoins(1);
+      sfx.coin();
+      const b = new THREE.Sprite(burstMat.clone());
+      b.position.copy(c.position);
+      scene.add(b);
+      bursts.push({ b, t: 0 });
+    }
+  }
+  for (let k = bursts.length - 1; k >= 0; k--) {
+    const u = bursts[k];
+    u.t += dt;
+    const f = u.t / 0.45;
+    u.b.scale.setScalar(0.4 + f * 2.2);
+    u.b.material.opacity = Math.max(0, 1 - f);
+    if (f >= 1) { scene.remove(u.b); u.b.material.dispose(); bursts.splice(k, 1); }
+  }
+}
+
 function doJump() {
   if (player.jump()) sfx.jump();
 }
 document.getElementById('btn-jump').addEventListener('click', doJump);
 player.autoJump = TOUCH;
 player.onJump = () => sfx.jump();
+player.onBounce = () => sfx.boing();
 player.onLand = (v) => { if (v > 3) sfx.land(Math.min(1, v / 9)); };
 
 function toggleView() {
@@ -727,6 +787,7 @@ function frame() {
   }
   strands.update(dt, player.handWorld(_hand));
   updateSpill(dt);
+  updateCoins(dt);
   const holding = !!strands.anchor || strands.busy;
   if (holding !== lastHolding) { lastHolding = holding; document.body.classList.toggle('has-strand', holding); }
   updateProjectiles(dt);

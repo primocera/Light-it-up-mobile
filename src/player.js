@@ -93,9 +93,14 @@ export class Player {
   /** Height you'd stand at here: the snow, or the top of a rock / car under you. */
   supportAt(x, z, feet) {
     let top = 0;
+    this._supportC = null;
     for (const c of this.colliders) {
-      if (c.top === undefined || c.top > feet + STEP_UP || c.top <= top) continue;
-      if (inside(c, x, z, c.type === 'circle' ? c.r * 0.8 : 0)) top = c.top;
+      let h;
+      if (c.roof) h = roofHeight(c, x, z);
+      else if (c.top !== undefined && inside(c, x, z, c.type === 'circle' ? c.r * 0.8 : 0)) h = c.top;
+      if (h === undefined || h > feet + STEP_UP || h <= top) continue;
+      top = h;
+      this._supportC = c;
     }
     return top;
   }
@@ -158,7 +163,11 @@ export class Player {
 
     // Vertical: gravity, jumping, landing on rocks / cars.
     const support = this.supportAt(this.pos.x, this.pos.z, this.pos.y);
-    if (this.grounded && support < this.pos.y - 0.05) this.grounded = false; // walked off an edge
+    if (this.grounded && support < this.pos.y - 0.05) {
+      // Walking down a roof slope: stick to it. Off an edge: fall.
+      if (this.pos.y - support < 0.4 && support > 0.05) this.pos.y = support;
+      else this.grounded = false;
+    }
     if (!this.grounded) {
       this.vy -= GRAVITY * dt;
       this.pos.y += this.vy * dt;
@@ -167,8 +176,18 @@ export class Player {
         this.pos.y = support;
         this.vy = 0;
         this.grounded = true;
-        this.model.playLand(Math.min(1, impact / 9));
-        this.onLand?.(impact);
+        const c = this._supportC;
+        if (c?.bounce) {
+          // Trampoline: boing! Straight back up, high.
+          this.vy = c.bounce;
+          this.grounded = false;
+          c.squash = 1;
+          this.model.playJump();
+          this.onBounce?.();
+        } else {
+          this.model.playLand(Math.min(1, impact / 9));
+          this.onLand?.(impact);
+        }
       }
     } else {
       this.pos.y = support; // step up small ledges
@@ -183,7 +202,7 @@ export class Player {
     const p = this.pos;
     for (const c of this.colliders) {
       // Anything you're standing on (or above) doesn't block you sideways.
-      if (c.top !== undefined && p.y >= c.top - STEP_UP) continue;
+      if (c.noblock || (c.top !== undefined && p.y >= c.top - STEP_UP)) continue;
       if (c.type === 'circle') {
         const dx = p.x - c.x, dz = p.z - c.z;
         const min = c.r + RADIUS;
@@ -274,4 +293,18 @@ function inside(c, x, z, shrinkR = 0) {
   const cs = Math.cos(c.rot), sn = Math.sin(c.rot);
   const dx = x - c.x, dz = z - c.z;
   return Math.abs(dx * cs - dz * sn) < c.hw && Math.abs(dx * sn + dz * cs) < c.hd;
+}
+
+/** Height of a walkable roof at (x, z), or undefined if outside it. */
+function roofHeight(c, x, z) {
+  const cs = Math.cos(c.rot), sn = Math.sin(c.rot);
+  const dx = x - c.x, dz = z - c.z;
+  const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+  const r = c.roof;
+  if (r.type === 'gable') {
+    if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
+    return r.h + r.rh * (1 - Math.abs(lz) / r.halfD);
+  }
+  if (Math.abs(lx) > c.hw || Math.abs(lz) > c.hd) return undefined;
+  return r.y0 + (r.y1 - r.y0) * ((lz + c.hd) / (2 * c.hd));
 }

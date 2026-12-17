@@ -8,7 +8,9 @@ const JOY_MAX = 56;
  * Desktop: WASD / arrows to walk, drag to look, click to toss.
  */
 export class TouchControls {
-  constructor(canvas, { onTap, onLook, onFirstInput, onFlickUp, onSlash, joy, knob }) {
+  constructor(canvas, { onTap, onLook, onFirstInput, onFlickUp, onSlash, onTension, canTension, joy, knob }) {
+    this.onTension = onTension; // hold still, then drag up/down → rope tension
+    this.canTension = canTension;
     this.canvas = canvas;
     this.onTap = onTap;
     this.onFlickUp = onFlickUp; // quick upward flick → jump
@@ -70,6 +72,20 @@ export class TouchControls {
       return;
     }
     const dx = e.clientX - r.x, dy = e.clientY - r.y;
+    if (r.type === 'tension') {
+      r.x = e.clientX;
+      r.y = e.clientY;
+      this.onTension?.(dy);
+      return;
+    }
+    // Held still for a moment, then started dragging: adjust the rope instead of looking.
+    if (r.touch && r.tap && performance.now() - r.t > 380 && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) > 8 && this.canTension?.()) {
+      r.type = 'tension';
+      r.x = e.clientX;
+      r.y = e.clientY;
+      this.onTension?.(0);
+      return;
+    }
     r.x = e.clientX;
     r.y = e.clientY;
     if (r.path.length < 64) r.path.push([e.clientX, e.clientY]);
@@ -95,7 +111,7 @@ export class TouchControls {
       else if (real && dt < 260 && e.clientY - r.cy < -40) this.onFlickUp?.();
       return;
     }
-    if (!real) return;
+    if (!real || r.type === 'tension') return;
     if (r.tap && dt < 400) { this.onTap(e.clientX, e.clientY); return; }
     if (r.tap || !r.touch) return;
     // Gestures: a fast swipe across a rope cuts it; a quick flick up jumps.

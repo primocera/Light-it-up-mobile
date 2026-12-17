@@ -324,7 +324,8 @@ function buildHouse(def, ctx) {
   g.position.set(x, 0, z);
   g.rotation.y = rot;
   root.add(g);
-  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1 });
+  // Walls block you from the ground; above the eaves the roof is walkable.
+  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1, top: h, roof: { type: 'gable', E, halfD, h: h + 0.28, rh } });
 
   // Weathered wood siding: the house colour pulled toward a cool grey-brown.
   const wood = new THREE.Color(color).lerp(new THREE.Color(0x4c5878), 0.7);
@@ -406,6 +407,11 @@ function buildHouse(def, ctx) {
   const cap = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.16, 0.86), mats.roofSnow);
   cap.position.set(chim.position.x, chim.position.y + 0.86, chim.position.z);
   g.add(cap);
+  {
+    const cs0 = Math.cos(rot), sn0 = Math.sin(rot);
+    const cx = chim.position.x, cz = chim.position.z;
+    colliders.push({ type: 'box', x: x + cx * cs0 + cz * sn0, z: z - cx * sn0 + cz * cs0, rot, hw: 0.38, hd: 0.38, top: chim.position.y + 0.95 });
+  }
 
   // Windows: light frame, dark divided panes; they glow only once the house is lit.
   const winMat = new THREE.MeshLambertMaterial({ color: 0x20253a, emissive: 0xffa94d, emissiveIntensity: 0 });
@@ -522,6 +528,10 @@ function buildHouse(def, ctx) {
     // Standable deck.
     const cs = Math.cos(rot), sn = Math.sin(rot), lz = d / 2 + pd / 2;
     colliders.push({ type: 'box', x: x + sn * lz, z: z + cs * lz, rot, hw: pw / 2, hd: pd / 2, top: 0.34 });
+    // Porch roof: walkable lean-to (you can bounce up onto it).
+    const rz = d / 2 + (pd + 0.35) / 2;
+    colliders.push({ type: 'box', x: x + sn * rz, z: z + cs * rz, rot, hw: pw / 2 + 0.25, hd: (pd + 0.35) / 2, noblock: true,
+      roof: { type: 'lean', y0: ph + 0.62, y1: ph + 0.16 } });
   }
 
   // Icicles under every eave (and the porch roof).
@@ -809,6 +819,56 @@ function buildCar([x, z, rot = 0, ci = 0], ctx, i) {
   return lm;
 }
 
+/** Backyard trampoline: land on it and it throws you up high enough to reach the roofs. */
+function trampoline([x, z], ctx) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const frame = new THREE.MeshLambertMaterial({ color: 0x2b2e3c });
+  const pad = new THREE.MeshLambertMaterial({ color: 0x2f4f9a });
+  const matMat = new THREE.MeshLambertMaterial({ color: 0x12141c });
+  const R = 1.25;
+  const mat = new THREE.Mesh(new THREE.CircleGeometry(R - 0.05, 28).rotateX(-Math.PI / 2), matMat);
+  mat.position.y = 0.55;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 0.09, 8, 32).rotateX(Math.PI / 2), pad);
+  ring.position.y = 0.57;
+  g.add(mat, ring);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 6), frame);
+    leg.position.set(Math.cos(a) * (R - 0.05), 0.28, Math.sin(a) * (R - 0.05));
+    g.add(leg);
+  }
+  const snow = new THREE.Mesh(new THREE.TorusGeometry(R, 0.06, 6, 32).rotateX(Math.PI / 2), ctx.mats.roofSnow);
+  snow.position.y = 0.66;
+  g.add(snow);
+  g.traverse((o) => { o.castShadow = true; });
+  ctx.root.add(g);
+  ctx.surfaces.push(mat, ring);
+  const c = { type: 'circle', x, z, r: R * 0.95, top: 0.58, bounce: 17, squash: 0 };
+  ctx.colliders.push(c);
+  // Mat dips when you land.
+  ctx.animators.push((dt) => {
+    c.squash = Math.max(0, c.squash - dt * 4);
+    mat.position.y = 0.55 - Math.sin(c.squash * Math.PI) * 0.18;
+  });
+}
+
+/** Spinning gold coins hovering around town (some up by the roofs). */
+function buildCoins(list, ctx) {
+  const geo = new THREE.CylinderGeometry(0.22, 0.22, 0.05, 20).rotateX(Math.PI / 2);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xf2b630, emissive: 0x8a5a00, emissiveIntensity: 0.6 });
+  const rim = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd36b).multiplyScalar(1.6) });
+  const rimGeo = new THREE.TorusGeometry(0.22, 0.025, 6, 20);
+  return list.map(([cx, cy, cz], i) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.add(new THREE.Mesh(rimGeo, rim));
+    m.position.set(cx, cy, cz);
+    m.userData = { i, base: cy, phase: i * 1.7 };
+    ctx.root.add(m);
+    return m;
+  });
+}
+
 function rock(x, z, s, ctx, seed) {
   const rnd = mulberry(seed);
   // Weld vertices first so the lumps stay one smooth boulder instead of shards.
@@ -1015,6 +1075,8 @@ export function buildLevel(def) {
   for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs * 1.7, ctx); // big old oaks, like the PC game
   (def.lamps ?? []).forEach(([lx, lz], i) => landmarks.push(lampPost(lx, lz, ctx, i)));
   (def.cars ?? []).forEach((c, i) => landmarks.push(buildCar(c, ctx, i)));
+  for (const t of def.trampolines ?? []) trampoline(t, ctx);
+  const coins = buildCoins(def.coins ?? [], ctx);
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));
   for (const f of def.fences ?? []) fence(f, ctx);
   forestRing(ctx, def);
@@ -1083,6 +1145,6 @@ export function buildLevel(def) {
 
   return {
     root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
-    merchant, doors: ctx.doors,
+    merchant, doors: ctx.doors, coins,
   };
 }

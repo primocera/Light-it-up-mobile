@@ -10,8 +10,8 @@ import { glowTexture } from './util.js';
 export const NIGHTFALL_SECS = 300;
 
 const DUSK = {
-  top: 0x5868b8, mid: 0x98a2dc, horizon: 0xd2cdee, fog: 0xbab6e4, fogDensity: 0.0085,
-  hemiSky: 0x8a96f0, hemiGround: 0x6a6cb8, hemi: 0.85, sun: 0xfff1e2, sunI: 1.75, fill: 0x8f9cff, fillI: 0.3,
+  top: 0x4a58c0, mid: 0x8a96e2, horizon: 0xcdc8f0, fog: 0xa9addf, fogDensity: 0.0085,
+  hemiSky: 0x7282f4, hemiGround: 0x5054b8, hemi: 0.9, sun: 0xfff0e0, sunI: 1.8, fill: 0x8a8cff, fillI: 0.3,
   mtn: 0xb6b6e2, cap: 0xc8c7ec, exposure: 1.1,
 };
 const NIGHT = {
