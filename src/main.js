@@ -28,6 +28,9 @@ if (!ITEM_BY_ID[save.selected] || !save.unlocked.includes(save.selected)) save.s
 setMuted(save.muted);
 
 const canvas = document.getElementById('game');
+// Phones: everything is done by tapping, so the screen stays clear.
+const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches;
+document.body.classList.toggle('touch', TOUCH);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 renderer.setPixelRatio(pixelRatio);
@@ -90,6 +93,7 @@ let level = null;
 let levelIndex = 0;
 let townDone = false;
 let hintStage = 0;
+let lastHolding = null;
 let pendingToss = null;
 const projectiles = [];
 const _hand = new THREE.Vector3();
@@ -325,7 +329,7 @@ function releaseToss() {
   const res = strands.toss(target, _hand, def.style);
   if (res === 'span') {
     sfx.denied();
-    hud.toast('Too far from the last hook — toss closer, or ✂ to start fresh', 2000);
+    hud.toast('Too far from the last hook. Toss closer, or ✂ to start fresh', 2000);
   } else if (res === 'far') {
     sfx.denied();
     hud.toast('Too far to throw — walk closer', 1400);
@@ -344,7 +348,7 @@ strands.onArrive = ({ mode, section }) => {
     return;
   }
   sfx.toss();
-  if (hintStage === 1) { hud.toast('Keep tossing along the edge • ✂ finishes the strand', 2600); hintStage = 2; }
+  if (hintStage === 1) { hud.toast('Keep tossing along the edge. Tap the last hook again to finish', 2600); hintStage = 2; }
   onLightsAdded(section.cover, 0.6);
 };
 strands.onSettle = () => sfx.settle();
@@ -541,6 +545,8 @@ function doJump() {
   if (player.jump()) sfx.jump();
 }
 document.getElementById('btn-jump').addEventListener('click', doJump);
+player.autoJump = TOUCH;
+player.onJump = () => sfx.jump();
 player.onLand = (v) => { if (v > 3) sfx.land(Math.min(1, v / 9)); };
 
 function toggleView() {
@@ -561,6 +567,7 @@ function openMenu() {
        <button class="btn" id="opt-map"><span>Town map</span><span>🗺</span></button>
        <button class="btn" id="opt-sound"><span>Sound</span><span>${save.muted ? 'Off' : 'On'}</span></button>
        <button class="btn" id="opt-fx"><span>Glow effects</span><span>${save.fx === 'high' ? 'High' : 'Battery saver'}</span></button>
+       <button class="btn" id="opt-view"><span>Camera</span><span>${player.firstPerson ? 'First person' : 'Third person'}</span></button>
        <button class="btn" id="opt-help"><span>How to play</span><span>?</span></button>
        <button class="btn" id="opt-reset"><span>Reset progress</span><span>↺</span></button>
      </div>`,
@@ -575,6 +582,7 @@ function openMenu() {
     save.fx = save.fx === 'high' ? 'low' : 'high'; applyFx(); persist(); openMenu();
   });
   card.querySelector('#opt-help').addEventListener('click', showIntro);
+  card.querySelector('#opt-view').addEventListener('click', () => { toggleView(); openMenu(); });
   card.querySelector('#opt-reset').addEventListener('click', () => {
     if (!confirm('Reset all coins, unlocks and towns?')) return;
     save = resetSave();
@@ -595,7 +603,8 @@ function showIntro() {
        <li><b>Left thumb</b>: walk (WASD on desktop). <b>Drag</b>: look around.</li>
        <li>Aim at a <b>roof edge</b> and <b>TOSS</b> (or tap it) to hook your lights.</li>
        <li>Keep tossing along the edge — the strand stays in your paws and hangs between hooks.</li>
-       <li><b>Jump</b> (⤒ or Space) onto rocks and cars to get closer to the roofs. Lamp posts and cars can be decorated too.</li>
+       <li>Walk into a <b>rock</b> or <b>car</b> to hop up on it and get closer to the roofs (Space jumps on PC). Lamp posts and cars can be decorated too.</li>
+       <li>Tap the <b>last hook again</b> to finish a strand.</li>
        <li>PC: <b>scroll wheel</b> pulls the rope tighter or looser, <b>R</b> cuts the strand, <b>V</b> switches to first person, <b>F</b> or click tosses.</li>
        <li>Fill the <b>cheer meter</b> to unlock the next town on the <b>map</b>.</li>
        <li>Lit houses pay <b><i class="coin"></i> coins</b>. Spend them at the <b>merchant's cart</b> on new lights.</li>
@@ -634,6 +643,8 @@ function frame() {
     if (pendingToss.t <= 0) releaseToss();
   }
   strands.update(dt, player.handWorld(_hand));
+  const holding = !!strands.anchor || strands.busy;
+  if (holding !== lastHolding) { lastHolding = holding; document.body.classList.toggle('has-strand', holding); }
   updateProjectiles(dt);
   updateMerchantProximity();
   placer.update(dt, elapsed);

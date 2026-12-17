@@ -57,6 +57,9 @@ export class Player {
     this.grounded = true;
     this.firstPerson = false;
     this.onLand = null; // (impactSpeed) → void
+    this.onJump = null; // auto-jumps (touch) report here for the sound
+    this.autoJump = false; // phones: walking into a rock / car hops onto it
+    this._autoCd = 0;
   }
 
   /** Returns true if the jump started (you can't double-jump). */
@@ -73,6 +76,18 @@ export class Player {
     if (!v) this.pitch = clamp(this.pitch, PITCH_MIN, PITCH_MAX);
     if (v) this.facing = this.targetFacing = this.yaw;
     this._near = undefined;
+  }
+
+  /** Something you could hop onto right in front of you (a rock or car, not a wall)? */
+  _ledgeAhead(dir) {
+    const x = this.pos.x + dir.x * (RADIUS + 0.35), z = this.pos.z + dir.z * (RADIUS + 0.35);
+    for (const c of this.colliders) {
+      if (c.top === undefined) continue;
+      const rise = c.top - this.pos.y;
+      if (rise <= STEP_UP || rise > 1.15) continue;
+      if (inside(c, x, z)) return true;
+    }
+    return false;
   }
 
   /** Height you'd stand at here: the snow, or the top of a rock / car under you. */
@@ -126,11 +141,16 @@ export class Player {
     if (mag > 0.05) {
       this.targetFacing = Math.atan2(-_d.x, -_d.z);
       this.faceHold = 0;
-      _d.normalize().multiplyScalar(mag * this.speed * dt);
+      _d.normalize();
+      if (this.autoJump && this.grounded && this._autoCd <= 0 && this._ledgeAhead(_d)) {
+        if (this.jump()) { this.onJump?.(); this._autoCd = 0.5; }
+      }
+      _d.multiplyScalar(mag * this.speed * dt);
       this.pos.add(_d);
     } else if (this.faceHold > 0) {
       this.faceHold -= dt;
     }
+    this._autoCd -= dt;
     this._collide();
     // In first person the body always faces where you look.
     if (this.firstPerson && this.faceHold <= 0) this.targetFacing = this.yaw;

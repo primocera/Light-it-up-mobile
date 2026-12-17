@@ -759,3 +759,11 @@ i.coin {
 /* Jump + first-person toggle */
 .round.jump { font-size: 24px; font-weight: 900; align-self: center; }
 .chip.icon.on { background: rgba(255, 196, 90, 0.35); border-color: var(--gold); }
+
+/* Phones: tap to do everything. No TOSS / jump / view buttons; undo + cut
+   only show while a strand is in your paws. */
+body.touch #btn-toss, body.touch #btn-jump, body.touch #btn-view { display: none; }
+body.touch #btn-undo, body.touch #btn-end { display: none; }
+body.touch.has-strand #btn-undo, body.touch.has-strand #btn-end { display: grid; place-items: center; animation: popin 0.2s ease; }
+@keyframes popin { from { opacity: 0; transform: scale(0.7); } }
+body.touch .actions { grid-template-columns: auto auto; }
