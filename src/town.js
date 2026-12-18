@@ -170,6 +170,18 @@ function textures() {
         }
       }
     }),
+    // Igloo ice blocks: staggered courses with pale blue mortar.
+    iceBlocks: mk(256, 128, (g, w, h) => {
+      g.fillStyle = '#9fb8dc'; g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 6; row++) {
+        for (let col = -1; col < 9; col++) {
+          const x = col * 32 + (row % 2) * 16, y = row * 21.3;
+          const v = 236 + ((row * 7 + col * 5) % 4) * 5;
+          g.fillStyle = `rgb(${v - 4},${v},${Math.min(255, v + 10)})`;
+          g.fillRect(x + 2, y + 2, 28, 17.5);
+        }
+      }
+    }),
     // Fresh snow: almost flat white with a very fine grain and tiny glints
     // (no blotches), so big areas read as clean powder.
     snow: mk(256, 256, (g, w, h) => {
@@ -344,6 +356,52 @@ function buildBushes(spots, ctx) {
   });
   mesh.castShadow = mesh.receiveShadow = true;
   ctx.root.add(mesh);
+}
+
+/**
+ * Christmas fir with real branches (height 1, base radius ~0.36): tiers of
+ * drooping boughs radiating out from the trunk, each with snow on top,
+ * round a dark core so it never looks hollow.
+ */
+function firGeometry(seed = 5) {
+  const rnd = mulberry(seed);
+  const parts = [];
+  const trunk = new THREE.CylinderGeometry(0.025, 0.04, 0.2, 7);
+  trunk.translate(0, 0.1, 0);
+  parts.push(colorize(trunk, 0x3a2a26));
+  const core = new THREE.ConeGeometry(0.24, 0.86, 10);
+  core.translate(0, 0.52, 0);
+  parts.push(colorize(core, 0x24583e));
+  const tiers = 10;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const y = 0.12 + t * 0.78;
+    const L = 0.36 * (1 - t * 0.82) + 0.04;
+    const n = Math.max(4, Math.round(9 - t * 5));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + rnd() * 0.5 + i * 0.7;
+      const droop = 0.35 + rnd() * 0.2;
+      // A bough: a flattened cone lying outward, tip drooping.
+      const b = new THREE.ConeGeometry(0.055 + L * 0.18, L, 6);
+      b.translate(0, L / 2, 0); // base at origin, tip along +y
+      e.set(0, a, -(Math.PI / 2 - droop), 'YXZ');
+      q.setFromEuler(e);
+      sc.set(1, 1, 0.55);
+      m4.compose(p.set(0, y, 0), q, sc);
+      const bough = b.clone().applyMatrix4(m4);
+      parts.push(colorize(bough, i % 2 ? 0x4a9a62 : 0x3c8656));
+      // Snow riding on top of the bough.
+      const sn = new THREE.ConeGeometry(0.04 + L * 0.12, L * 0.8, 5);
+      sn.translate(0, L * 0.42, 0);
+      m4.compose(p.set(0, y + 0.025, 0), q, sc.set(1, 1, 0.45));
+      parts.push(colorize(sn.applyMatrix4(m4), 0xf0f2ff));
+    }
+  }
+  const tip = new THREE.ConeGeometry(0.03, 0.12, 6);
+  tip.translate(0, 0.95, 0);
+  parts.push(colorize(tip, 0x4a9a62));
+  return mergeColored(parts);
 }
 
 /** Big old bare oak: thick gnarled trunk, heavy forked limbs with snow on top (height ~1). */
@@ -1038,26 +1096,46 @@ function buildTownhouse(def, ctx) {
 function buildBigTree(def, ctx) {
   const { root, surfaces, animators, colliders, mats } = ctx;
   const { x, z, H = 7.5, R = 2.6 } = def;
-  ctx.ropeObstacles.push({ t: 'cone', x, z, y0: 0.3, y1: H * 1.02, r0: R * 1.28 });
+  const by = def.planter ? 0.45 : 0; // standing in a raised planter bed
+  ctx.ropeObstacles.push({ t: 'cone', x, z, y0: by + 0.25, y1: by + H, r0: R * 1.05 });
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   root.add(g);
-  colliders.push({ type: 'circle', x, z, r: R * 0.9 });
+  colliders.push({ type: 'circle', x, z, r: def.planter ? R + 1.3 : R * 0.9, top: def.planter ? 0.45 : undefined });
 
-  const vis = new THREE.Mesh(pineGeometry(11), mats.pine);
-  vis.scale.set(R / 0.29, H * 1.08, R / 0.29);
+  // Fir with real drooping branches.
+  const vis = new THREE.Mesh(firGeometry(11), mats.pine);
+  vis.scale.set(R / 0.36, H, R / 0.36);
+  vis.position.y = by;
   vis.castShadow = true;
   g.add(vis);
+  if (def.planter) {
+    // Raised stone bed with a snowy hedge border, like the PC game's square.
+    const PR = R + 1.3;
+    const bed = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR + 0.1, 0.45, 28), VM(0x8a8a9e));
+    bed.position.y = 0.22;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.15, PR - 0.15, 0.05, 28), mats.roofSnow);
+    soil.position.y = 0.46;
+    g.add(bed, soil);
+    surfaces.push(bed, soil);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const hedge = new THREE.Mesh(ctx.bushGeo, i % 3 ? mats.snow : mats.bushGreen);
+      hedge.scale.set(0.42, 0.34, 0.42);
+      hedge.position.set(Math.cos(a) * (PR - 0.35), 0.62, Math.sin(a) * (PR - 0.35));
+      g.add(hedge);
+    }
+  }
   // Raycast proxies with the classic tier shape (invisible).
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const tiers = [[R, H * 0.5, 0.6], [R * 0.74, H * 0.42, 0.6 + H * 0.3], [R * 0.48, H * 0.34, 0.6 + H * 0.58]];
   for (const [r, th, y0] of tiers) {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, th, 14), hitMat);
-    cone.position.y = y0 + th / 2;
+    cone.position.y = by + y0 + th / 2;
     g.add(cone);
     surfaces.push(cone);
   }
-  const topY = 0.6 + H * 0.58 + H * 0.34;
+  const topY = by + Math.max(H * 0.95, 0.6 + H * 0.58 + H * 0.34 - 0.6);
 
   // Dull gold star until the tree is lit.
   const starMat = new THREE.MeshLambertMaterial({ color: 0x8a7440, emissive: 0xffd36b, emissiveIntensity: 0 });
@@ -1066,12 +1144,12 @@ function buildBigTree(def, ctx) {
   g.add(star);
 
   const pts = [];
-  const turns = 3.2, N = 44, y0 = 1.0, y1 = topY - 0.6;
+  const turns = 3.2, N = 44, y0 = by + 0.9, y1 = topY - 0.5;
   for (let i = 0; i <= N; i++) {
     const t = i / N;
     const y = y0 + t * (y1 - y0);
     const ang = t * turns * Math.PI * 2;
-    const r = Math.max(0.25, R * (1 - (y - 0.6) / (topY - 0.6)) * 0.98 + 0.15);
+    const r = Math.max(0.25, R * (1 - (y - by - 0.3) / (topY - by - 0.3)) * 1.02 + 0.12);
     pts.push(new THREE.Vector3(x + Math.cos(ang) * r, y, z + Math.sin(ang) * r));
   }
   const segments = [];
@@ -1731,13 +1809,14 @@ function zonePlaza(def, ctx, landmarks) {
   cob.repeat.set(5, 5);
   cob.wrapS = cob.wrapT = THREE.RepeatWrapping;
   const PR = def.plazaR ?? 11;
+  const cobbled = def.cobbles !== false;
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(PR, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9cce6, map: cob }));
   plaza.position.y = 0.025;
   plaza.receiveShadow = true;
-  ctx.root.add(plaza);
+  if (cobbled) ctx.root.add(plaza);
   const rim = new THREE.Mesh(new THREE.RingGeometry(PR - 0.1, PR + 0.5, 56).rotateX(-Math.PI / 2), VM(0x7a7e9a));
   rim.position.y = 0.03;
-  ctx.root.add(rim);
+  if (cobbled) ctx.root.add(rim);
   // Market stalls round the edge (decoratable!).
   const colors = [0xc8303c, 0x2f7a5a, 0x2f5aa8, 0xd88a2a];
   const SR = def.stallRing ?? 13;
@@ -1751,7 +1830,7 @@ function zonePlaza(def, ctx, landmarks) {
   if (g) landmarks.push(gazebo(ctx, g[0], g[1]));
   // Penguin statue by the Town Tree.
   const pg = def.penguin ?? [7.2, -7.0];
-  landmarks.push(penguin(ctx, pg[0], pg[1], Math.atan2(-pg[0], -pg[1])));
+  landmarks.push(penguin(ctx, pg[0], pg[1], def.penguinFace ?? Math.atan2(-pg[0], -pg[1])));
 }
 
 /** A snowy penguin statue (like the PC game's) you can wrap in lights. */
@@ -1768,15 +1847,16 @@ function penguin(ctx, x, z, face = 0) {
   body.position.y = 1.25;
   const belly = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 16), white);
   belly.scale.set(0.95, 1.35, 0.8);
-  belly.position.set(0, 1.2, 0.14);
+  belly.position.set(0, 1.18, 0.24);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 14), black);
   head.position.set(0, 2.18, 0.02);
   const face2 = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), white);
   face2.scale.set(1, 0.9, 0.7);
-  face2.position.set(0, 2.15, 0.2);
+  face2.position.set(0, 2.15, 0.17);
+  face2.scale.z = 0.85;
   const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 8), orange);
   beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 2.1, 0.45);
+  beak.position.set(0, 2.1, 0.5);
   const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 8, 20), red);
   scarf.rotation.x = Math.PI / 2;
   scarf.position.y = 1.9;
@@ -1956,6 +2036,117 @@ function buildDrifts(list, ctx) {
     const collider = { type: 'circle', x, z, r };
     ctx.colliders.push(collider);
     return { x, z, r0: r, amount: 1, mesh: m, collider };
+  });
+}
+
+/** Igloo you can decorate: dome of ice blocks with an entrance tunnel facing `face`; glows warm inside once lit. */
+function buildIgloo([x, z, R = 2.6], face, ctx, i) {
+  const tx = textures();
+  const ang = Math.atan2(face.x - x, face.z - z); // tunnel points at face
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = ang;
+  const iceTex = tx.iceBlocks.clone();
+  iceTex.needsUpdate = true;
+  iceTex.wrapS = iceTex.wrapT = THREE.RepeatWrapping;
+  iceTex.repeat.set(3, 1);
+  const iceM = new THREE.MeshLambertMaterial({ color: 0xf4f8ff, map: iceTex, emissive: 0xffb45a, emissiveIntensity: 0 });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 14, 0, Math.PI * 2, 0, Math.PI / 2), iceM);
+  dome.castShadow = dome.receiveShadow = true;
+  g.add(dome);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(R * 0.55, 20, 8, 0, Math.PI * 2, 0, Math.PI / 3), ctx.mats.roofSnow);
+  cap.position.y = R * 0.52;
+  g.add(cap);
+  // Entrance tunnel (half cylinder) with a dark doorway that glows when lit.
+  const tr = R * 0.38, tl = R * 0.75;
+  const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(tr, tr, tl, 18, 1, false, -Math.PI / 2, Math.PI), iceM);
+  tunnel.rotation.x = Math.PI / 2;
+  tunnel.position.set(0, 0, R * 0.78 + tl / 2 - 0.2);
+  tunnel.castShadow = true;
+  g.add(tunnel);
+  const doorM = new THREE.MeshLambertMaterial({ color: 0x141826, emissive: 0xffa94d, emissiveIntensity: 0 });
+  const door = new THREE.Mesh(new THREE.CircleGeometry(tr * 0.8, 18, 0, Math.PI), doorM);
+  door.position.set(0, 0.01, R * 0.78 + tl - 0.19);
+  g.add(door);
+  const glow = groundGlow(0xffa14a, R * 3, 0);
+  glow.position.set(0, 0.03, R * 0.78 + tl + 0.6);
+  g.add(glow);
+  ctx.root.add(g);
+  ctx.surfaces.push(dome, tunnel, cap);
+  ctx.colliders.push({ type: 'circle', x, z, r: R + 0.1 });
+  const tw = new THREE.Vector3(0, 0, R * 0.78 + tl / 2 - 0.2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, ang);
+  ctx.colliders.push({ type: 'circle', x: x + tw.x, z: z + tw.z, r: tr + 0.1 });
+  ctx.ropeObstacles.push({ t: 'sphere', x, y: 0, z, r: R });
+  // Targets: base ring, two arcs over the top, and the tunnel arch.
+  g.updateMatrixWorld(true);
+  const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
+  const segments = [];
+  const rr = R + 0.12, N = 12;
+  for (let k = 0; k < N; k++) {
+    const a0 = (k / N) * Math.PI * 2, a1 = ((k + 1) / N) * Math.PI * 2;
+    if (Math.abs(Math.atan2(Math.sin(a0), Math.cos(a0)) - Math.PI / 2) < 0.3) continue; // skip behind the tunnel
+    segments.push([W(Math.cos(a0) * rr, 0.25, Math.sin(a0) * rr), W(Math.cos(a1) * rr, 0.25, Math.sin(a1) * rr)]);
+  }
+  for (const yaw of [0, Math.PI / 2]) {
+    for (let k = 0; k < 6; k++) {
+      const p = (t) => { const a = Math.PI * t; return W(Math.cos(a) * rr * Math.cos(yaw), Math.sin(a) * rr, Math.cos(a) * rr * Math.sin(yaw)); };
+      segments.push([p(k / 6), p((k + 1) / 6)]);
+    }
+  }
+  for (let k = 0; k < 5; k++) {
+    const p = (t) => { const a = Math.PI * t; return W(Math.cos(a) * (tr + 0.1), Math.sin(a) * (tr + 0.1), R * 0.78 + tl - 0.1); };
+    segments.push([p(k / 5), p((k + 1) / 5)]);
+  }
+  const lm = new Landmark({ name: `Igloo ${i + 1}`, segments, threshold: 0.42, snapRadius: 0.6, reward: 6 });
+  let k = 0;
+  ctx.animators.push((dt, t) => {
+    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
+    doorM.emissiveIntensity = k * (2.2 + 0.15 * Math.sin(t * 5 + x));
+    iceM.emissiveIntensity = k * 0.18;
+    glow.material.opacity = k * 0.5;
+  });
+  return lm;
+}
+
+/** Frostfall Lake: a big frozen lake with skaters and a snowy shore. */
+function zoneLake(def, ctx, landmarks) {
+  const L = def.lake ?? { r: 22 };
+  const iceMat = new THREE.MeshPhongMaterial({ color: 0xb8d2fa, emissive: 0x2a3e66, emissiveIntensity: 0.35, shininess: 110, specular: 0xffffff });
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(L.r, 64).rotateX(-Math.PI / 2), iceMat);
+  lake.position.y = 0.03;
+  lake.receiveShadow = true;
+  ctx.root.add(lake);
+  // Faint cracks / skate marks on the ice.
+  const marks = new THREE.Mesh(new THREE.RingGeometry(L.r * 0.45, L.r * 0.47, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0.35, depthWrite: false }));
+  marks.position.y = 0.04;
+  ctx.root.add(marks);
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const b = new THREE.Mesh(ctx.bushGeo, ctx.mats.snow);
+    b.scale.set(1.5, 0.4, 1.0);
+    b.rotation.y = -a;
+    b.position.set(Math.cos(a) * (L.r + 0.8), 0.04, Math.sin(a) * (L.r + 0.8));
+    ctx.root.add(b);
+  }
+  const igloos = def.igloos ?? [];
+  igloos.forEach((ig, i) => landmarks.push(buildIgloo(ig, new THREE.Vector3(ig[3] ?? 0, 0, ig[4] ?? 0), ctx, i)));
+  for (const pg of def.penguins ?? []) landmarks.push(penguin(ctx, pg[0], pg[1], Math.atan2(pg[0], pg[1]))); // greet you as you arrive
+  // Skaters doing laps on the ice.
+  const cols = [[0x2f7a5a, 0xc9a06a], [0xb8364a, 0x9a6a44], [0x4a5aa8, 0xe0c49a], [0xd88a2a, 0x8a6a4a], [0x6a3a8a, 0xb8864e]];
+  const skaters = cols.map(([coat, fur], i) => {
+    const c = new Ferret({ colors: { coat, coatDark: coat, fur } });
+    c.group.scale.setScalar(0.9);
+    ctx.root.add(c.group);
+    return { c, r: 5 + i * 3, w: (i % 2 ? -1 : 1) * (0.5 - i * 0.05), ph: i * 1.3 };
+  });
+  ctx.animators.push((dt, t) => {
+    for (const sk of skaters) {
+      const a = t * sk.w + sk.ph;
+      sk.c.group.position.set(Math.cos(a) * sk.r, 0.05, Math.sin(a) * sk.r);
+      sk.c.group.rotation.set(0, Math.atan2(Math.sin(a) * Math.sign(sk.w), -Math.cos(a) * Math.sign(sk.w)), 0);
+      sk.c.group.rotateZ(0.18 * Math.sign(sk.w));
+      sk.c.update(dt, 0.55, t * 6 + sk.ph);
+    }
   });
 }
 
@@ -2513,11 +2704,12 @@ export function buildLevel(def) {
   for (const t of def.trampolines ?? []) (typeof t[0] === 'string' ? trampolineByHouse(t, ctx) : trampoline(t, ctx));
   // The snowcat works the longest road.
   const mainRoad = [...(def.roads ?? [])].sort((a, b) => Math.max(b.w, b.l) - Math.max(a.w, a.l))[0];
-  const zoneVehicle = { brook: null, ridge: 'snowmobile', plaza: 'plow', market: 'plow' }[def.zone] ?? 'ratrak';
+  const zoneVehicle = { brook: null, ridge: 'snowmobile', plaza: 'plow', market: 'plow', lake: null }[def.zone] ?? 'ratrak';
   if (zoneVehicle && mainRoad && Math.max(mainRoad.w, mainRoad.l) > 20) ratrak(mainRoad, ctx, zoneVehicle);
   if (def.zone === 'brook') zoneBrook(def, ctx, landmarks);
   if (def.zone === 'plaza') zonePlaza(def, ctx, landmarks);
   if (def.zone === 'market') zoneMarket(def, ctx, landmarks);
+  if (def.zone === 'lake') zoneLake(def, ctx, landmarks);
   const coins = buildCoins(def.coins ?? [], ctx);
   buildDrifts(def.drifts ?? [], ctx);
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));

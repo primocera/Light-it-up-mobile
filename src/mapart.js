@@ -14,6 +14,7 @@ export const SPOTS = [
   [745, 470],
   [640, 265],
   [345, 220],
+  [880, 300], // Frostfall Lake, by the lake on the poster
 ];
 
 // --- Geography -------------------------------------------------------------

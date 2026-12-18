@@ -103,18 +103,26 @@ const RAW_LEVELS = [
     spread: 1, // the town centre: buildings close together with snowy gaps
     stallRing: 11,
     plazaR: 14.5,
-    penguin: [8.6, -8.4],
+    penguin: [3.9, 2.4], // right beside the tree, facing the lane in
+    penguinFace: 0,
     shopHouse: 'Toy Shop',
     subtitle: 'The town centre! Light up the shops along the high street',
     goal: 0.62,
     spawn: [0, 26, 0],
-    forestInner: 50,
+    forestInner: 56,
     roads: [
       { x: 0, z: 0, w: 92, l: 8 },
       { x: 0, z: 17, w: 6.5, l: 30 }, // the lane in from the south; the square's north side is the hero row
+      { x: -32.5, z: -27, w: 3.6, l: 23 }, // a narrow cobbled alley between the shops, running north
     ],
-    bigTree: { name: 'Town Tree', x: 0, z: 0, H: 8, R: 2.7 },
+    bigTree: { name: 'Town Tree', x: 0, z: 0, H: 6, R: 2.0, planter: true },
+    cobbles: false, // snowy square, like the PC game's
     houses: [
+      // Narrow alley off the high street (between Toy Shop and Book Nook), houses close on both sides.
+      { name: 'Alley Cottage', style: 'town', shop: false, shutter: 0x3a2a4a, x: -38.6, z: -23, w: 5.6, d: 6, h: 3.0, color: 0xd88a5a, face: [-32.5, -23] },
+      { name: 'Lantern House', style: 'town', shop: false, shutter: 0x2f4a3a, x: -38.6, z: -30.5, w: 5.6, d: 6, h: 3.4, color: 0x8aa07a, face: [-32.5, -30.5] },
+      { name: 'Clockwork Corner', style: 'town', shop: false, shutter: 0x2f3f6a, x: -26.4, z: -23, w: 5.6, d: 6, h: 3.4, color: 0xe8dcc0, face: [-32.5, -23] },
+      { name: 'Little Bookbinder', style: 'town', shop: false, shutter: 0x6a2a2a, x: -26.4, z: -30.5, w: 5.6, d: 6, h: 3.0, color: 0x5a7ab0, face: [-32.5, -30.5] },
       // The three buildings facing the Town Tree (like the PC game's square).
       { name: 'Holly House', style: 'town', shop: false, shutter: 0x2f3f2a, x: -10.5, z: -22, w: 6.4, d: 7, h: 3.0, color: 0xc8706a, face: [-10.5, 0] },
       { name: 'Grocery', style: 'town', shop: true, awning: 0xc8303c, shutter: 0x2f5a3a, x: 0, z: -22.4, w: 7, d: 7, h: 3.4, color: 0xe6c46a, face: [0, 0], reward: 8 },
@@ -132,13 +140,13 @@ const RAW_LEVELS = [
       { name: 'Tea Room', style: 'town', shop: false, awning: 0x8a4a2a, shutter: 0x2f4a3a, x: 38, z: -11.5, w: 6.4, d: 7, h: 3.0, color: 0x4f8f8a, face: [38, 0] },
       { name: 'Toymaker', style: 'town', shop: true, awning: 0x6a3a8a, shutter: 0x2f4a3a, x: 38, z: 11.5, w: 6.4, d: 7, h: 3.5, color: 0xe8dcc0, face: [38, 0] },
     ],
-    benches: [[18.6, -6.3, 0], [-18.6, 6.3, Math.PI], [-18.6, -6.3, 0], [18.6, 6.3, Math.PI], [29.6, -6.3, 0], [-29.6, 6.3, Math.PI], [-29.6, -6.3, 0], [29.6, 6.3, Math.PI], [40.6, -6.3, 0], [-40.6, 6.3, Math.PI], [-40.6, -6.3, 0], [40.6, 6.3, Math.PI], [-8.5, -16.2, 0], [8.5, -16.2, 0]],
+    benches: [[0, 4.9, 0], [18.6, -6.3, 0], [-18.6, 6.3, Math.PI], [-18.6, -6.3, 0], [18.6, 6.3, Math.PI], [29.6, -6.3, 0], [-29.6, 6.3, Math.PI], [-29.6, -6.3, 0], [29.6, 6.3, Math.PI], [40.6, -6.3, 0], [-40.6, 6.3, Math.PI], [-40.6, -6.3, 0], [40.6, 6.3, Math.PI], [-8.5, -16.2, 0], [8.5, -16.2, 0]],
     trampolines: [['Music Box', 1], ['Toymaker', -1]],
     cars: [[2.1, 17, Math.PI / 2, 1], [-2.1, 23, -Math.PI / 2, 2]],
     trees: [[-8, 22, 1.1], [8, 22, 1.0], [-20, -26, 1.2], [20, -26, 1.2], [-44, 0, 1.2], [44, 0, 1.2]],
     bareTrees: [[-6, 16, 0.9], [-16, -22, 0.9]],
     // Lamp posts down both sides of the high street (and the lane): string lights lamp to lamp.
-    lamps: [[-13, 5.8], [-13, -5.8], [13, 5.8], [13, -5.8], [-23.5, 5.8], [-23.5, -5.8], [23.5, 5.8], [23.5, -5.8], [-35, 5.8], [-35, -5.8], [35, 5.8], [35, -5.8], [-5.5, -16], [5.5, -16], [-4.6, 14], [4.6, 14], [-4.6, 24], [4.6, 24]],
+    lamps: [[-3.9, 3.6], [-30.5, -19.5], [-34.5, -26.8], [-30.5, -33.5], [-13, 5.8], [-13, -5.8], [13, 5.8], [13, -5.8], [-23.5, 5.8], [-23.5, -5.8], [23.5, 5.8], [23.5, -5.8], [-35, 5.8], [-35, -5.8], [35, 5.8], [35, -5.8], [-5.5, -16], [5.5, -16], [-4.6, 14], [4.6, 14], [-4.6, 24], [4.6, 24]],
     rocks: [[-11, 24, 1.0], [-10, 25.8, 0.6]],
     fences: [],
     mounds: [[-40, 8, 1], [40, -8, 1]],
@@ -174,6 +182,27 @@ const RAW_LEVELS = [
     fences: [[-21, -2.6, -19, -2.6], [16, -2.6, 22, -2.6]],
     mounds: [[-5, 10, 0.8], [21, -6, 1]],
     coins: [[0, 7.6, -8.5], [-11, 6.4, -7.5], [11, 6.4, -7.5], [0, 9.2, 8.5], [-14, 1, 0], [-7, 1, 0], [7, 1, 0], [14, 1, 0], [-11, 1, 3.5], [11, 1, 3.5], [0, 1, -3], [-21, 1, 6], [22, 1, 0]],
+  },
+  {
+    name: 'Frostfall Lake',
+    zone: 'lake', // a big frozen lake with igloos round the shore
+    spread: 1,
+    subtitle: 'Light up the igloos round the frozen lake',
+    goal: 0.62,
+    spawn: [0, 38, 0],
+    forestInner: 50,
+    lake: { r: 21 },
+    roads: [],
+    houses: [],
+    igloos: [[-28.2, -10.3, 2.6], [-20.1, -22.3, 2.6], [-7.3, -29.1, 2.6], [7.3, -29.1, 2.6], [20.1, -22.3, 2.6], [28.2, -10.3, 2.6], [29.7, 4.2, 2.6], [24.3, 17.6, 2.6], [-7, -5, 2.4], [8, 6, 2.2]],
+    penguins: [[-4, 26], [5, 27]],
+    trees: [[38.6, 10.4, 1.2], [22.9, 32.8, 1.3], [-3.5, 39.8, 1.4], [-28.3, 28.3, 1.2], [-39.8, 3.5, 1.3], [-32.8, -22.9, 1.4], [-10.4, -38.6, 1.2], [16.9, -36.3, 1.3], [36.3, -16.9, 1.4]],
+    bareTrees: [[-20, 34, 1.0], [24, 33, 1.0]],
+    lamps: [[25.5, 0.0], [22.1, 12.7], [12.8, 22.1], [-12.7, 22.1], [-22.1, 12.7], [-25.5, 0.0], [-22.1, -12.8], [-12.8, -22.1], [-0.0, -25.5], [12.8, -22.1], [22.1, -12.8]],
+    rocks: [[12, 34, 1.0], [13.4, 35.6, 0.6], [-14, 33, 1.1]],
+    fences: [],
+    mounds: [[-36, 10, 1.2], [36, -12, 1.2]],
+    coins: [[0, 1, 0], [-10, 1, 8], [12, 1, -9], [6, 1, -15], [-14, 1, -12], [16, 1, 10], [-3, 1, 16], [0, 4, -30], [-26, 4, -15], [26, 4, -15]],
   },
 ];
 
