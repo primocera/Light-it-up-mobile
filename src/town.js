@@ -2012,14 +2012,14 @@ function buildShopHouse(door, townName, ctx) {
   const out = door.porch ? 1.1 : 1.0;
   const px = door.pos.x + n.x * out, pz = door.pos.z + n.z * out;
   const customer = new THREE.Vector3(px + n.x * 3, 0, pz + n.z * 3);
-  const keeper = critter({ fur: 0x5a3a2a, furDark: 0x2e1d16, cream: 0xd9c2a0, coat: 0x7a2630, coatDark: 0x5a1a22, collar: 0xf1ece4 },
+  // Hazel is a plain river otter: brown fur all over, cream chest fluff and a
+  // little knitted scarf. No hat, no coat.
+  const keeper = critter({ fur: 0x6e4a30, furDark: 0x3e2a1c, cream: 0xd9c4a4, coat: 0x5e3f29, coatDark: 0x4a3120, collar: 0xd9c4a4 },
     px + n.z * 0.7, door.deckY, pz - n.x * 0.7, customer, ctx, 1.1);
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 12), new THREE.MeshLambertMaterial({ color: 0xc8303c }));
-  hat.position.set(0, 0.29, 0.01);
-  hat.rotation.x = -0.25;
-  const bobble = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshLambertMaterial({ color: 0xf4f0e8 }));
-  bobble.position.set(0, 0.47, -0.05);
-  keeper.head.add(hat, bobble);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 6, 16), new THREE.MeshLambertMaterial({ color: 0x5a7a6a }));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.set(0, -0.13, 0);
+  keeper.head.add(scarf);
   // Crate of coils beside her.
   const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.5), new THREE.MeshLambertMaterial({ color: 0x8a5a36 }));
   crate.position.set(px - n.z * 0.5, door.deckY + 0.23, pz + n.x * 0.5);

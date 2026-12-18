@@ -42,6 +42,7 @@ float fxBright(float mode, float idx, float t) {
 
 const VERT = /* glsl */ `
 uniform float uTime;
+uniform float uLen;
 attribute float aSock;
 attribute vec2 aFx;
 varying vec3 vColor;
@@ -60,7 +61,7 @@ void main() {
   // Drip (icicle lights): a bright band slides down each icicle instead.
   vDrip = step(5.5, aFx.x) * step(aFx.x, 6.5);
   vColor = c * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
-  vAlong = clamp(-position.y / 2.45, 0.0, 1.0);
+  vAlong = clamp(-position.y / uLen, 0.0, 1.0);
   vPh = fract(uTime * 0.55 + fract(sin(aFx.y * 12.9898) * 43758.5453));
   vSock = aSock;
   vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
@@ -83,11 +84,15 @@ void main() {
   float core = pow(ndv, 3.0);
   vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
   if (vDrip > 0.5) {
-    // Icicle light: frosty glow, brighter at the root, with a drop of light running down.
+    // Icicle light: clear cold ice. Dim glassy body, crisp bright facet edges,
+    // a drop of light sliding down, and a sparkle at the sharp tip.
     float d = (vAlong - (vPh * 1.4 - 0.2)) * 5.0;
     float band = exp(-d * d);
-    // Keep the colour (no white core) so blue / purple icicles stay blue / purple.
-    glass = vColor * uBoost * (0.22 + 0.22 * (1.0 - vAlong) + 0.75 * band) + vec3(0.25) * band * uBoost * 0.15;
+    float rim = pow(1.0 - ndv, 2.2);
+    vec3 icy = mix(vColor, vec3(0.85, 0.95, 1.0) * length(vColor) * 0.6, 0.35);
+    glass = icy * uBoost * (0.16 + 0.16 * (1.0 - vAlong) + 0.8 * band)
+          + icy * uBoost * rim * 0.75
+          + vec3(0.75, 0.9, 1.0) * uBoost * (pow(1.0 - ndv, 5.0) * 0.45 + smoothstep(0.86, 1.0, vAlong) * 0.35);
   }
   vec3 sock = vec3(0.02, 0.02, 0.025);
   gl_FragColor = vec4(mix(glass, sock, vSock), 1.0);
@@ -119,7 +124,7 @@ void main() {
 }`;
 
 // Bulb shapes: [width, length] multipliers on the C7 teardrop.
-const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3], icicle: [1.0, 4] };
+const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3], icicle: [0.8, 1.7] };
 
 /** Faceted C9 bulb like the PC game's: black socket at the top (y=0), a fat
  *  shoulder and a cone tapering to a point (to y≈-2.45). Flat facets catch light. */
@@ -132,6 +137,27 @@ function bulbGeometry() {
   const pos = g.attributes.position;
   const sock = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) sock[i] = pos.getY(i) > -0.48 ? 1 : 0;
+  g.setAttribute('aSock', new THREE.BufferAttribute(sock, 1));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Icicle light: tiny clip on top, then sharp faceted ice tapering to a needle (y 0 .. -4.6). */
+function iceGeometry() {
+  const prof = [
+    [0.0, 0.0], [0.34, 0.0], [0.36, -0.16], [0.9, -0.24], [1.0, -0.45], [0.82, -1.3],
+    [0.58, -2.4], [0.34, -3.4], [0.14, -4.15], [0.0, -4.6],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(prof, 6).toNonIndexed();
+  const pos = g.attributes.position;
+  const sock = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    sock[i] = pos.getY(i) > -0.2 ? 1 : 0;
+    // A slight twist down its length, like real ice.
+    const y = pos.getY(i), a = y * 0.12, x = pos.getX(i), z = pos.getZ(i);
+    pos.setX(i, x * Math.cos(a) - z * Math.sin(a));
+    pos.setZ(i, x * Math.sin(a) + z * Math.cos(a));
+  }
   g.setAttribute('aSock', new THREE.BufferAttribute(sock, 1));
   g.computeVertexNormals();
   return g;
@@ -223,7 +249,7 @@ export class StrandSystem {
     this.onSettle = null;
 
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uBoost: { value: 2.6 } },
+      uniforms: { uTime: { value: 0 }, uBoost: { value: 2.6 }, uLen: { value: 2.45 } },
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
@@ -232,6 +258,21 @@ export class StrandSystem {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.fx = new Float32Array(capacity * 2);
     this.mesh.geometry.setAttribute('aFx', new THREE.InstancedBufferAttribute(this.fx, 2).setUsage(THREE.DynamicDrawUsage));
+    // Icicle lights get their own sharp ice geometry and an ice shader.
+    const iceCap = Math.floor(capacity / 3);
+    this.iceMaterial = new THREE.ShaderMaterial({
+      uniforms: { uTime: this.material.uniforms.uTime, uBoost: this.material.uniforms.uBoost, uLen: { value: 4.6 } },
+      vertexShader: VERT, fragmentShader: FRAG,
+    });
+    this.iceMesh = new THREE.InstancedMesh(iceGeometry(), this.iceMaterial, iceCap);
+    this.iceMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(iceCap * 3), 3);
+    this.iceMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.iceFx = new Float32Array(iceCap * 2);
+    this.iceMesh.geometry.setAttribute('aFx', new THREE.InstancedBufferAttribute(this.iceFx, 2).setUsage(THREE.DynamicDrawUsage));
+    this.iceMesh.count = 0;
+    this.iceMesh.frustumCulled = false;
+    this.iceCap = iceCap;
+    scene.add(this.iceMesh);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     scene.add(this.mesh);
@@ -242,7 +283,8 @@ export class StrandSystem {
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.BufferAttribute(this.haloPos, 3).setUsage(THREE.DynamicDrawUsage));
     hg.setAttribute('color', new THREE.BufferAttribute(this.haloCol, 3).setUsage(THREE.DynamicDrawUsage));
-    hg.setAttribute('aFx', new THREE.BufferAttribute(this.fx, 2).setUsage(THREE.DynamicDrawUsage));
+    this.haloFx = new Float32Array(capacity * 2);
+    hg.setAttribute('aFx', new THREE.BufferAttribute(this.haloFx, 2).setUsage(THREE.DynamicDrawUsage));
     this.renderer = renderer;
     this.haloMat = new THREE.ShaderMaterial({
       uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.75 }, uOpacity: { value: 0.65 } },
@@ -652,8 +694,10 @@ export class StrandSystem {
   _writeBulbs() {
     const m = this.mesh.instanceMatrix.array;
     const c = this.mesh.instanceColor.array;
+    const im = this.iceMesh.instanceMatrix.array;
+    const ic = this.iceMesh.instanceColor.array;
     const hp = this.haloPos, hc = this.haloCol;
-    let k = 0;
+    let k = 0, ki = 0, kh = 0;
     const put = (sec, n, base, fade = 1) => {
       const st = sec.style;
       if (st.neon) return;
@@ -661,27 +705,34 @@ export class StrandSystem {
       const [sw, sl] = SHAPES[st.shape ?? 'c7'];
       const mode = FX[st.fx ?? 'steady'];
       const rods = st.shape === 'icicle';
-      for (let i = 0; i < n && k < this.capacity; i++) {
+      for (let i = 0; i < n; i++) {
         sec.rope.at((i + 0.5) / n, _p);
         const drops = st.icicle && !rods ? 1 + ((base + i) * 7 + 3) % 3 : 0;
         // Icicle lights hang in uneven lengths, like real ones.
-        const len = rods ? sl * (0.65 + (((base + i) * 37) % 11) / 11 * 0.75) : sl;
-        for (let d = 0; d <= drops && k < this.capacity; d++) {
-          const j = k * 16;
+        const len = rods ? sl * (0.6 + (((base + i) * 37) % 11) / 11 * 0.8) : sl;
+        for (let d = 0; d <= drops; d++) {
+          if (rods ? ki >= this.iceCap : k >= this.capacity) return;
+          const M = rods ? im : m, C = rods ? ic : c, F = rods ? this.iceFx : this.fx, idx = rods ? ki : k;
+          const j = idx * 16;
           const sc = d ? s * (0.85 - d * 0.1) : s;
           const y = _p.y - d * s * 2.4 * sl;
-          m[j] = sc * sw; m[j + 1] = 0; m[j + 2] = 0; m[j + 3] = 0;
-          m[j + 4] = 0; m[j + 5] = sc * len; m[j + 6] = 0; m[j + 7] = 0;
-          m[j + 8] = 0; m[j + 9] = 0; m[j + 10] = sc * sw; m[j + 11] = 0;
-          this.fx[k * 2] = mode;
-          this.fx[k * 2 + 1] = mode === 6 ? (base + i) * 0.37 + d : base + i;
-          m[j + 12] = _p.x; m[j + 13] = y; m[j + 14] = _p.z; m[j + 15] = 1;
+          M[j] = sc * sw; M[j + 1] = 0; M[j + 2] = 0; M[j + 3] = 0;
+          M[j + 4] = 0; M[j + 5] = sc * len; M[j + 6] = 0; M[j + 7] = 0;
+          M[j + 8] = 0; M[j + 9] = 0; M[j + 10] = sc * sw; M[j + 11] = 0;
+          M[j + 12] = _p.x; M[j + 13] = y; M[j + 14] = _p.z; M[j + 15] = 1;
+          F[idx * 2] = mode;
+          F[idx * 2 + 1] = mode === 6 ? (base + i) * 0.37 + d : base + i;
           const col = st.colors[(base + i + d) % st.colors.length];
           const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255;
-          c[k * 3] = r * fade; c[k * 3 + 1] = g * fade; c[k * 3 + 2] = b * fade;
-          hp[k * 3] = _p.x; hp[k * 3 + 1] = y - sc * 1.3 * len; hp[k * 3 + 2] = _p.z;
-          hc[k * 3] = r * fade; hc[k * 3 + 1] = g * fade; hc[k * 3 + 2] = b * fade;
-          k++;
+          C[idx * 3] = r * fade; C[idx * 3 + 1] = g * fade; C[idx * 3 + 2] = b * fade;
+          if (kh < this.capacity) {
+            hp[kh * 3] = _p.x; hp[kh * 3 + 1] = y - sc * (rods ? 2.0 : 1.3) * len; hp[kh * 3 + 2] = _p.z;
+            hc[kh * 3] = r * fade * (rods ? 0.7 : 1); hc[kh * 3 + 1] = g * fade * (rods ? 0.7 : 1); hc[kh * 3 + 2] = b * fade * (rods ? 0.7 : 1);
+            this.haloFx[kh * 2] = mode;
+            this.haloFx[kh * 2 + 1] = F[idx * 2 + 1];
+            kh++;
+          }
+          if (rods) ki++; else k++;
         }
       }
     };
@@ -694,8 +745,12 @@ export class StrandSystem {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
     this.mesh.geometry.attributes.aFx.needsUpdate = true;
+    this.iceMesh.count = ki;
+    this.iceMesh.instanceMatrix.needsUpdate = true;
+    this.iceMesh.instanceColor.needsUpdate = true;
+    this.iceMesh.geometry.attributes.aFx.needsUpdate = true;
     const hgeo = this.halos.geometry;
-    hgeo.setDrawRange(0, k);
+    hgeo.setDrawRange(0, kh);
     hgeo.attributes.position.needsUpdate = true;
     hgeo.attributes.color.needsUpdate = true;
     hgeo.attributes.aFx.needsUpdate = true;
