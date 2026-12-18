@@ -103,8 +103,7 @@ const RAW_LEVELS = [
     spread: 1, // the town centre: buildings close together with snowy gaps
     stallRing: 11,
     plazaR: 14.5,
-    penguin: [3.9, 2.4], // right beside the tree, facing the lane in
-    penguinFace: 0,
+    penguin: [8.6, -8.4],
     shopHouse: 'Toy Shop',
     subtitle: 'The town centre! Light up the shops along the high street',
     goal: 0.62,
@@ -115,8 +114,7 @@ const RAW_LEVELS = [
       { x: 0, z: 17, w: 6.5, l: 30 }, // the lane in from the south; the square's north side is the hero row
       { x: -32.5, z: -27, w: 3.6, l: 23 }, // a narrow cobbled alley between the shops, running north
     ],
-    bigTree: { name: 'Town Tree', x: 0, z: 0, H: 6, R: 2.0, planter: true },
-    cobbles: false, // snowy square, like the PC game's
+    bigTree: { name: 'Town Tree', x: 0, z: 0, H: 8, R: 2.7 },
     houses: [
       // Narrow alley off the high street (between Toy Shop and Book Nook), houses close on both sides.
       { name: 'Alley Cottage', style: 'town', shop: false, shutter: 0x3a2a4a, x: -38.6, z: -23, w: 5.6, d: 6, h: 3.0, color: 0xd88a5a, face: [-32.5, -23] },
@@ -140,13 +138,13 @@ const RAW_LEVELS = [
       { name: 'Tea Room', style: 'town', shop: false, awning: 0x8a4a2a, shutter: 0x2f4a3a, x: 38, z: -11.5, w: 6.4, d: 7, h: 3.0, color: 0x4f8f8a, face: [38, 0] },
       { name: 'Toymaker', style: 'town', shop: true, awning: 0x6a3a8a, shutter: 0x2f4a3a, x: 38, z: 11.5, w: 6.4, d: 7, h: 3.5, color: 0xe8dcc0, face: [38, 0] },
     ],
-    benches: [[0, 4.9, 0], [18.6, -6.3, 0], [-18.6, 6.3, Math.PI], [-18.6, -6.3, 0], [18.6, 6.3, Math.PI], [29.6, -6.3, 0], [-29.6, 6.3, Math.PI], [-29.6, -6.3, 0], [29.6, 6.3, Math.PI], [40.6, -6.3, 0], [-40.6, 6.3, Math.PI], [-40.6, -6.3, 0], [40.6, 6.3, Math.PI], [-8.5, -16.2, 0], [8.5, -16.2, 0]],
+    benches: [[18.6, -6.3, 0], [-18.6, 6.3, Math.PI], [-18.6, -6.3, 0], [18.6, 6.3, Math.PI], [29.6, -6.3, 0], [-29.6, 6.3, Math.PI], [-29.6, -6.3, 0], [29.6, 6.3, Math.PI], [40.6, -6.3, 0], [-40.6, 6.3, Math.PI], [-40.6, -6.3, 0], [40.6, 6.3, Math.PI], [-8.5, -16.2, 0], [8.5, -16.2, 0]],
     trampolines: [['Music Box', 1], ['Toymaker', -1]],
     cars: [[2.1, 17, Math.PI / 2, 1], [-2.1, 23, -Math.PI / 2, 2]],
     trees: [[-8, 22, 1.1], [8, 22, 1.0], [-20, -26, 1.2], [20, -26, 1.2], [-44, 0, 1.2], [44, 0, 1.2]],
     bareTrees: [[-6, 16, 0.9], [-16, -22, 0.9]],
     // Lamp posts down both sides of the high street (and the lane): string lights lamp to lamp.
-    lamps: [[-3.9, 3.6], [-30.5, -19.5], [-34.5, -26.8], [-30.5, -33.5], [-13, 5.8], [-13, -5.8], [13, 5.8], [13, -5.8], [-23.5, 5.8], [-23.5, -5.8], [23.5, 5.8], [23.5, -5.8], [-35, 5.8], [-35, -5.8], [35, 5.8], [35, -5.8], [-5.5, -16], [5.5, -16], [-4.6, 14], [4.6, 14], [-4.6, 24], [4.6, 24]],
+    lamps: [[-30.5, -19.5], [-34.5, -26.8], [-30.5, -33.5], [-13, 5.8], [-13, -5.8], [13, 5.8], [13, -5.8], [-23.5, 5.8], [-23.5, -5.8], [23.5, 5.8], [23.5, -5.8], [-35, 5.8], [-35, -5.8], [35, 5.8], [35, -5.8], [-5.5, -16], [5.5, -16], [-4.6, 14], [4.6, 14], [-4.6, 24], [4.6, 24]],
     rocks: [[-11, 24, 1.0], [-10, 25.8, 0.6]],
     fences: [],
     mounds: [[-40, 8, 1], [40, -8, 1]],

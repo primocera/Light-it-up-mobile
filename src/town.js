@@ -358,52 +358,6 @@ function buildBushes(spots, ctx) {
   ctx.root.add(mesh);
 }
 
-/**
- * Christmas fir with real branches (height 1, base radius ~0.36): tiers of
- * drooping boughs radiating out from the trunk, each with snow on top,
- * round a dark core so it never looks hollow.
- */
-function firGeometry(seed = 5) {
-  const rnd = mulberry(seed);
-  const parts = [];
-  const trunk = new THREE.CylinderGeometry(0.025, 0.04, 0.2, 7);
-  trunk.translate(0, 0.1, 0);
-  parts.push(colorize(trunk, 0x3a2a26));
-  const core = new THREE.ConeGeometry(0.24, 0.86, 10);
-  core.translate(0, 0.52, 0);
-  parts.push(colorize(core, 0x24583e));
-  const tiers = 10;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-  for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1);
-    const y = 0.12 + t * 0.78;
-    const L = 0.36 * (1 - t * 0.82) + 0.04;
-    const n = Math.max(4, Math.round(9 - t * 5));
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + rnd() * 0.5 + i * 0.7;
-      const droop = 0.35 + rnd() * 0.2;
-      // A bough: a flattened cone lying outward, tip drooping.
-      const b = new THREE.ConeGeometry(0.055 + L * 0.18, L, 6);
-      b.translate(0, L / 2, 0); // base at origin, tip along +y
-      e.set(0, a, -(Math.PI / 2 - droop), 'YXZ');
-      q.setFromEuler(e);
-      sc.set(1, 1, 0.55);
-      m4.compose(p.set(0, y, 0), q, sc);
-      const bough = b.clone().applyMatrix4(m4);
-      parts.push(colorize(bough, i % 2 ? 0x4a9a62 : 0x3c8656));
-      // Snow riding on top of the bough.
-      const sn = new THREE.ConeGeometry(0.04 + L * 0.12, L * 0.8, 5);
-      sn.translate(0, L * 0.42, 0);
-      m4.compose(p.set(0, y + 0.025, 0), q, sc.set(1, 1, 0.45));
-      parts.push(colorize(sn.applyMatrix4(m4), 0xf0f2ff));
-    }
-  }
-  const tip = new THREE.ConeGeometry(0.03, 0.12, 6);
-  tip.translate(0, 0.95, 0);
-  parts.push(colorize(tip, 0x4a9a62));
-  return mergeColored(parts);
-}
-
 /** Big old bare oak: thick gnarled trunk, heavy forked limbs with snow on top (height ~1). */
 function bareTreeGeometry(seed = 3) {
   const rnd = mulberry(seed);
@@ -1096,46 +1050,25 @@ function buildTownhouse(def, ctx) {
 function buildBigTree(def, ctx) {
   const { root, surfaces, animators, colliders, mats } = ctx;
   const { x, z, H = 7.5, R = 2.6 } = def;
-  const by = def.planter ? 0.45 : 0; // standing in a raised planter bed
-  ctx.ropeObstacles.push({ t: 'cone', x, z, y0: by + 0.25, y1: by + H, r0: R * 1.05 });
+  ctx.ropeObstacles.push({ t: 'cone', x, z, y0: 0.3, y1: H * 1.02, r0: R * 1.28 });
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   root.add(g);
-  colliders.push({ type: 'circle', x, z, r: def.planter ? R + 1.3 : R * 0.9, top: def.planter ? 0.45 : undefined });
+  colliders.push({ type: 'circle', x, z, r: R * 0.9 });
 
-  // Fir with real drooping branches.
-  const vis = new THREE.Mesh(firGeometry(11), mats.pine);
-  vis.scale.set(R / 0.36, H, R / 0.36);
-  vis.position.y = by;
+  const vis = new THREE.Mesh(pineGeometry(11), mats.pine);
+  vis.scale.set(R / 0.29, H * 1.08, R / 0.29);
   vis.castShadow = true;
   g.add(vis);
-  if (def.planter) {
-    // Raised stone bed with a snowy hedge border, like the PC game's square.
-    const PR = R + 1.3;
-    const bed = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR + 0.1, 0.45, 28), VM(0x8a8a9e));
-    bed.position.y = 0.22;
-    const soil = new THREE.Mesh(new THREE.CylinderGeometry(PR - 0.15, PR - 0.15, 0.05, 28), mats.roofSnow);
-    soil.position.y = 0.46;
-    g.add(bed, soil);
-    surfaces.push(bed, soil);
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      const hedge = new THREE.Mesh(ctx.bushGeo, i % 3 ? mats.snow : mats.bushGreen);
-      hedge.scale.set(0.42, 0.34, 0.42);
-      hedge.position.set(Math.cos(a) * (PR - 0.35), 0.62, Math.sin(a) * (PR - 0.35));
-      g.add(hedge);
-    }
-  }
-  // Raycast proxies with the classic tier shape (invisible).
+  // One invisible cone hugging the foliage: taps land on the outside of the
+  // tree, ropes rest on it (same cone as the rope obstacle), targets sit on it.
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  const tiers = [[R, H * 0.5, 0.6], [R * 0.74, H * 0.42, 0.6 + H * 0.3], [R * 0.48, H * 0.34, 0.6 + H * 0.58]];
-  for (const [r, th, y0] of tiers) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(r, th, 14), hitMat);
-    cone.position.y = by + y0 + th / 2;
-    g.add(cone);
-    surfaces.push(cone);
-  }
-  const topY = by + Math.max(H * 0.95, 0.6 + H * 0.58 + H * 0.34 - 0.6);
+  const cy0 = 0.3, cy1 = H * 1.02, cr0 = R * 1.28;
+  const hit = new THREE.Mesh(new THREE.ConeGeometry(cr0, cy1 - cy0, 18), hitMat);
+  hit.position.y = cy0 + (cy1 - cy0) / 2;
+  g.add(hit);
+  surfaces.push(hit);
+  const topY = 0.6 + H * 0.58 + H * 0.34;
 
   // Dull gold star until the tree is lit.
   const starMat = new THREE.MeshLambertMaterial({ color: 0x8a7440, emissive: 0xffd36b, emissiveIntensity: 0 });
@@ -1144,12 +1077,12 @@ function buildBigTree(def, ctx) {
   g.add(star);
 
   const pts = [];
-  const turns = 3.2, N = 44, y0 = by + 0.9, y1 = topY - 0.5;
+  const turns = 3.2, N = 44, y0 = 1.0, y1 = topY - 0.6;
   for (let i = 0; i <= N; i++) {
     const t = i / N;
     const y = y0 + t * (y1 - y0);
     const ang = t * turns * Math.PI * 2;
-    const r = Math.max(0.25, R * (1 - (y - by - 0.3) / (topY - by - 0.3)) * 1.02 + 0.12);
+    const r = Math.max(0.3, cr0 * (1 - (y - cy0) / (cy1 - cy0)) + 0.12);
     pts.push(new THREE.Vector3(x + Math.cos(ang) * r, y, z + Math.sin(ang) * r));
   }
   const segments = [];
