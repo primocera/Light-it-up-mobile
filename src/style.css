@@ -800,3 +800,8 @@ body.touch .actions { grid-template-columns: auto auto; }
   .dialog { top: calc(52px + var(--safe-t)); padding: 7px 14px 9px; width: min(70vw, 520px); }
   .dlg-text { font-size: 14px; }
 }
+
+/* No double-tap zoom anywhere in the HUD (zero specificity, so scrolling
+   panels like the shop grid and map keep their own pan rules). */
+:where(#hud, #hud *) { touch-action: manipulation; }
+:where(#game, .joy, .joy-hint) { touch-action: none; }

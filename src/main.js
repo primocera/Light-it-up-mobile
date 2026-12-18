@@ -95,8 +95,11 @@ function applyFx() {
 applyFx();
 
 function resize() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  // Size from the layout viewport: if iOS ever pinch/double-tap zooms the
+  // page, innerWidth shrinks, and the game used to shrink into a corner.
+  const zoom = window.visualViewport?.scale ?? 1;
+  const w = Math.round(window.innerWidth * zoom);
+  const h = Math.round(window.innerHeight * zoom);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h);
   composer.setPixelRatio(pixelRatio);
@@ -579,7 +582,22 @@ document.getElementById('btn-coins').addEventListener('click', () =>
 );
 document.getElementById('btn-menu').addEventListener('click', openMenu);
 document.getElementById('btn-map').addEventListener('click', openMap);
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+// iOS ignores user-scalable=no: block pinch / double-tap zoom ourselves, and
+// snap back if Safari zooms anyway.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => {
+  if ((e.touches.length > 1 || (e.scale ?? 1) !== 1) && !e.target.closest?.('.hw-well, .mp-scroll')) e.preventDefault();
+}, { passive: false });
+const vp = document.querySelector('meta[name="viewport"]');
+window.visualViewport?.addEventListener('resize', () => {
+  if (window.visualViewport.scale > 1.01 && vp) {
+    // Re-applying the viewport meta makes iOS drop back to 100%.
+    const c = vp.content;
+    vp.content = c.replace(/maximum-scale=[^,]*/, 'maximum-scale=1.0');
+    requestAnimationFrame(() => { vp.content = c; resize(); });
+  }
+  resize();
+});
 
 // Desktop: number keys pick items, Q/E cycle, Space jump, F / click toss,
 // R cut the strand, Z undo, V first person, M map, mouse wheel rope tension.
