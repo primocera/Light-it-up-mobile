@@ -918,12 +918,22 @@ function buildTownhouse(def, ctx) {
     }
   };
   winRow(4.75, Math.max(2, Math.round(w / 2.4)));
-  const attic = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), winMat);
-  attic.position.set(0, h + rh * 0.42, d / 2 + 0.03);
+  // Big round attic window with a thick white frame and a cross, glowing
+  // warm after dark (like the PC game's square).
+  const atticMat = new THREE.MeshLambertMaterial({ color: 0x2a2a3a, emissive: 0xffb45a, emissiveIntensity: 0 });
+  const ay = h + rh * 0.42, ar = Math.min(0.78, rh * 0.28);
+  const attic = new THREE.Mesh(new THREE.CircleGeometry(ar, 28), atticMat);
+  attic.position.set(0, ay, d / 2 + 0.03);
   g.add(attic);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.08, 6, 24), trim);
-  ring.position.set(0, h + rh * 0.42, d / 2 + 0.04);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(ar + 0.04, 0.11, 8, 28), trim);
+  ring.position.set(0, ay, d / 2 + 0.05);
   g.add(ring);
+  for (const rz of [0, Math.PI / 2]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(ar * 2, 0.06, 0.04), trim);
+    bar.position.set(0, ay, d / 2 + 0.06);
+    bar.rotation.z = rz;
+    g.add(bar);
+  }
 
   // Ground floor: shopfront with awning + sign, or a front door and window.
   const doorX = def.shop ? w * 0.28 : -w * 0.22;
@@ -971,9 +981,6 @@ function buildTownhouse(def, ctx) {
       st.position.set(-aw / 2 + (i + 0.5) * (aw / 8), 2.75, d / 2 + ad / 2);
       st.rotation.x = 0.35;
     }
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.6, 0.45), new THREE.MeshLambertMaterial({ map: signTexture(def.name), emissive: 0x2a1a10, emissiveIntensity: 0.4 }));
-    sign.position.set(0, 3.45, d / 2 + 0.04);
-    g.add(sign);
     targets.push([V(-aw / 2, 2.45, d / 2 + 1.05), V(aw / 2, 2.45, d / 2 + 1.05)]);
   } else {
     const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), winMat);
@@ -1016,6 +1023,7 @@ function buildTownhouse(def, ctx) {
   animators.push((dt, t) => {
     k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
     winMat.emissiveIntensity = k * (2.4 + 0.15 * Math.sin(t * 4 + x));
+    atticMat.emissiveIntensity = Math.max(k, THREE.MathUtils.smoothstep(ctx.env.night, 0.2, 0.55) * 0.85) * (2.2 + 0.1 * Math.sin(t * 3 + z));
     glow.material.opacity = k * 0.45;
   });
   return lm;
