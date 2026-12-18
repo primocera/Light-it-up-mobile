@@ -1394,7 +1394,7 @@ function ratrak(road, ctx, kind = 'ratrak') {
     }
   };
   ctx.animators.push((dt, t) => {
-    if (rt.mode === 'auto') {
+    if (rt.mode === 'auto' && !rt.wait) {
       if (turn !== 0) {
         // Three-point-ish turn at the end of the road.
         const step = Math.min(Math.abs(turn), dt * 1.4);
@@ -1410,7 +1410,7 @@ function ratrak(road, ctx, kind = 'ratrak') {
     bcn.rotation.y = t * 6;
     halo.material.opacity = 0.2 + 0.15 * Math.max(0, Math.sin(t * 12));
     // Spray.
-    const spraying = rt.mode === 'auto' ? turn === 0 : Math.abs(rt.speed) > 0.6 || rt.plowing > 0;
+    const spraying = rt.mode === 'auto' ? turn === 0 && !rt.wait : Math.abs(rt.speed) > 0.6 || rt.plowing > 0;
     fwd.set(Math.cos(heading), 0, -Math.sin(heading));
     for (let i = 0; i < N; i++) {
       life[i] -= dt;

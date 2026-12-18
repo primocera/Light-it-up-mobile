@@ -347,6 +347,12 @@ function handleTap(x, y) {
     openMerchant();
     return;
   }
+  // Tap the ratrak when you're close: hop in and drive.
+  const rt = level.ratrak;
+  if (rt && Math.hypot(player.pos.x - rt.g.position.x, player.pos.z - rt.g.position.z) < 7) {
+    const rh = raycaster.intersectObject(rt.g, true)[0];
+    if (rh && (!hit || rh.distance <= hit.distance + 0.5)) { setDriving(true); return; }
+  }
 
   const def = selected();
   if (def.kind === 'item') {
@@ -906,7 +912,10 @@ function updateDriving(dt) {
     driveBtn.hidden = false;
     return;
   }
-  const near = player.grounded && Math.hypot(player.pos.x - rt.g.position.x, player.pos.z - rt.g.position.z) < 4.2;
+  const dist = Math.hypot(player.pos.x - rt.g.position.x, player.pos.z - rt.g.position.z);
+  // The critter driver stops and waits when you walk up, so it's easy to catch.
+  rt.wait = rt.mode === 'auto' && dist < 8;
+  const near = dist < 6.5;
   driveBtn.hidden = !near || insideShop;
   // Hint at the drifts the first time you bump into one.
   driftHint -= dt;
