@@ -1043,10 +1043,11 @@ function buildBigTree(def, ctx) {
 // Props
 // ---------------------------------------------------------------------------
 function smallTree(x, z, s, ctx) {
-  const H = 5.2 * s;
-  const m = new THREE.Mesh(ctx.pineGeo, ctx.mats.pine);
+  const H = 9 * s; // tall snowy pines, like the PC game
+  ctx.tallPineGeo ??= tallPineGeometry(11);
+  const m = new THREE.Mesh(ctx.tallPineGeo, ctx.mats.pine);
   m.position.set(x, 0, z);
-  m.scale.set(H * 1.05, H, H * 1.05);
+  m.scale.set(H * 0.78, H, H * 0.78);
   m.rotation.y = Math.abs(x * 12.9898 + z * 78.233) % (Math.PI * 2);
   m.castShadow = true;
   ctx.root.add(m);
@@ -1895,27 +1896,72 @@ function groundHeight(x, z) {
 }
 
 /** Dense snowy forest ring around the town (one InstancedMesh, no colliders). */
+/** Tall, slender snowy pine (height 1): many drooping tiers, snow on every one. */
+function tallPineGeometry(seed = 9) {
+  const rnd = mulberry(seed);
+  const parts = [];
+  const trunk = new THREE.CylinderGeometry(0.012, 0.022, 0.12, 6);
+  trunk.translate(0, 0.06, 0);
+  parts.push(colorize(trunk, 0x3a2a26));
+  const tiers = 10;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const y0 = 0.07 + t * 0.82;
+    const r = 0.2 * (1 - t * 0.85) + 0.02;
+    const th = 0.16 - t * 0.05;
+    const seg = 9;
+    const green = new THREE.ConeGeometry(r, th, seg, 1, true);
+    const gp = green.attributes.position;
+    for (let k = 0; k < gp.count; k++) {
+      if (gp.getY(k) < 0) {
+        const j = 0.88 + rnd() * 0.3;
+        gp.setX(k, gp.getX(k) * j); gp.setZ(k, gp.getZ(k) * j); gp.setY(k, gp.getY(k) - 0.02 * rnd());
+      }
+    }
+    green.computeVertexNormals();
+    green.rotateY(rnd() * Math.PI);
+    green.translate(0, y0 + th / 2, 0);
+    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x22463b));
+    const snow = new THREE.ConeGeometry(r * 0.93, th * 0.7, seg, 1, false);
+    snow.rotateY(rnd() * Math.PI);
+    snow.translate(0, y0 + th * 0.78, 0);
+    parts.push(colorize(snow, 0xf0f2ff));
+  }
+  const tip = new THREE.ConeGeometry(0.02, 0.09, 6);
+  tip.translate(0, 0.95, 0);
+  parts.push(colorize(tip, 0xf0f2ff));
+  return mergeColored(parts);
+}
+
+/** Dense wall of tall snowy pines all round town (+ taller ones further out). */
 function forestRing(ctx, def) {
   const rnd = mulberry(def.name.length * 31 + 5);
   const inner = def.forestInner ?? 25;
-  const count = 300;
-  const mesh = new THREE.InstancedMesh(ctx.pineGeo, ctx.mats.pine, count);
+  ctx.tallPineGeo ??= tallPineGeometry(11);
+  const rings = [
+    { count: 420, r0: inner, r1: inner + 16, h0: 13, h1: 22 }, // the front wall
+    { count: 300, r0: inner + 14, r1: inner + 48, h0: 18, h1: 30 }, // towering behind, up the hills
+  ];
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const sc = new THREE.Vector3();
   const pos = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = inner + Math.pow(rnd(), 0.7) * 32;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const H = 6 + rnd() * 7;
-    pos.set(x, groundHeight(x, z) - 0.2, z);
-    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * 6.28);
-    sc.set(H * (0.95 + rnd() * 0.25), H, H * (0.95 + rnd() * 0.25));
-    mesh.setMatrixAt(i, m4.compose(pos, q, sc));
+  for (const R of rings) {
+    const mesh = new THREE.InstancedMesh(ctx.tallPineGeo, ctx.mats.pine, R.count);
+    for (let i = 0; i < R.count; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = R.r0 + Math.pow(rnd(), 0.8) * (R.r1 - R.r0);
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const H = R.h0 + rnd() * (R.h1 - R.h0);
+      const wdt = H * (0.7 + rnd() * 0.25);
+      pos.set(x, groundHeight(x, z) - 0.3, z);
+      q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, rnd() * 6.28);
+      sc.set(wdt, H, wdt);
+      mesh.setMatrixAt(i, m4.compose(pos, q, sc));
+    }
+    mesh.castShadow = false; // mostly outside the shadow area; keeps phones fast
+    ctx.root.add(mesh);
   }
-  mesh.castShadow = true;
-  ctx.root.add(mesh);
 }
 
 // ---------------------------------------------------------------------------
