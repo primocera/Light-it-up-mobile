@@ -209,7 +209,7 @@ export class Ferret {
       };
       const pts = [];
       for (let i = 0; i < 24; i++) pts.push(at((i / 24) * Math.PI * 2, new THREE.Vector3()));
-      loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 48, style.garland ? 0.02 : 0.0065, 5, true));
+      loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 48, style.garland ? 0.02 : 0.013, 6, true));
       const n = Math.max(6, Math.round((Math.PI * 2 * r) / Math.max(0.06, style.spacing * 0.22)));
       for (let i = 0; i < n; i++) {
         at((i / n) * Math.PI * 2 + 0.3, tmp);

@@ -255,7 +255,7 @@ export class StrandSystem {
     scene.add(this.halos);
     this.falling = []; // cut sections dropping to the snow before they vanish
 
-    this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.024, worldUnits: true });
+    this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.042, worldUnits: true }); // thick cable, like the PC game
     this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.11, worldUnits: true });
     this.neonMats = new Map();
     const size = renderer.getSize(new THREE.Vector2());
