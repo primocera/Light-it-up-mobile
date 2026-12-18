@@ -97,36 +97,43 @@ const RAW_LEVELS = [
   },
   {
     name: 'Old Mill Square',
-    zone: 'plaza', // cobbled plaza, market stalls, gazebo
-    gazebo: [-15.8, -6.2],
-    subtitle: 'Light 6 buildings and the Town Tree',
-    goal: 0.74,
-    spawn: [0, 17, 0],
+    zone: 'plaza', // the town centre: plaza + two shopping streets lined with townhouses
+    spread: 1, // the town centre: buildings close together with snowy gaps
+    stallRing: 9,
+    penguin: [8.6, -8.4],
     shopHouse: 'Toy Shop',
+    subtitle: 'The town centre! Light up the shops along the high street',
+    goal: 0.62,
+    spawn: [0, 26, 0],
+    forestInner: 46,
     roads: [
-      { x: 0, z: 0, w: 10, l: 10 },
-      { x: 0, z: 0, w: 46, l: 2.8 },
-      { x: 0, z: 0, w: 2.8, l: 46 },
+      { x: 0, z: 0, w: 92, l: 6.5 },
+      { x: 0, z: 0, w: 6.5, l: 64 },
     ],
     bigTree: { name: 'Town Tree', x: 0, z: 0, H: 8, R: 2.7 },
     houses: [
-      { name: 'Corner Inn', stories: 2, porch: false, x: -10, z: -9.5, w: 7.5, d: 5.4, h: 3.3, color: 0x8a7a72, face: [0, 0], reward: 8 },
-      { name: 'Old Mill', x: 10, z: -9.5, w: 7, d: 5.2, h: 3.2, color: 0x7d7a88, face: [0, 0] },
-      { name: 'Toy Shop', style: 'town', shop: true, awning: 0xc8303c, shutter: 0x2f4a3a, x: -10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0xe0b860, face: [0, 0] },
-      { name: 'Cocoa Café', style: 'town', shop: true, awning: 0x8a4a2a, shutter: 0x6a3a2a, x: 10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0xb8483a, face: [0, 0] },
-      { name: 'Chapel', x: 0, z: -17.5, w: 7, d: 5, h: 3.4, color: 0x8e8a90, face: [0, 0], reward: 8 },
-      { name: 'Bakery', style: 'town', shop: true, awning: 0xd88a2a, shutter: 0x2f3f6a, stories: 2, porch: false, x: 19.5, z: 5.5, w: 6.5, d: 5, h: 3.0, color: 0xe8dcc0, face: [0, 0] },
+      { name: 'Bakery', style: 'town', shop: true, awning: 0xc8303c, shutter: 0x2f4a3a, x: -16, z: -9.8, w: 6.4, d: 7, h: 3.0, color: 0xe0b860, face: [-16, 0] },
+      { name: 'Hat Shop', style: 'town', shop: false, awning: 0x2f7a5a, shutter: 0x2f4a3a, x: -16, z: 9.8, w: 6.4, d: 7, h: 3.0, color: 0xc8584a, face: [-16, 0] },
+      { name: 'Cocoa Café', style: 'town', shop: false, awning: 0x2f5aa8, shutter: 0x2f4a3a, x: 16, z: -9.8, w: 6.4, d: 7, h: 3.5, color: 0x4f8f8a, face: [16, 0] },
+      { name: 'Tailor', style: 'town', shop: true, awning: 0xd88a2a, shutter: 0x2f4a3a, x: 16, z: 9.8, w: 6.4, d: 7, h: 3.0, color: 0xe8dcc0, face: [16, 0] },
+      { name: 'Toy Shop', style: 'town', shop: false, awning: 0x8a4a2a, shutter: 0x2f4a3a, x: -25, z: -9.8, w: 6.4, d: 7, h: 3.0, color: 0x8aa07a, face: [-25, 0] },
+      { name: 'Corner Inn', style: 'town', shop: true, awning: 0x6a3a8a, shutter: 0x2f4a3a, x: -25, z: 9.8, w: 6.4, d: 7, h: 3.5, color: 0x5a7ab0, face: [-25, 0] },
+      { name: 'Post Office', style: 'shop', awning: 0xc8303c, x: 25, z: -9.8, w: 6.4, d: 7, h: 5.4, color: 0xd88a5a, face: [25, 0] },
+      { name: 'Candle Corner', style: 'town', shop: false, awning: 0x2f7a5a, shutter: 0x2f4a3a, x: 25, z: 9.8, w: 6.4, d: 7, h: 3.0, color: 0xb8483a, face: [25, 0] },
+      { name: 'Book Nook', style: 'shop', awning: 0x2f5aa8, x: -34, z: -9.8, w: 6.4, d: 7, h: 5.9, color: 0xe0b860, face: [-34, 0] },
+      { name: 'Music Box', style: 'town', shop: false, awning: 0xd88a2a, shutter: 0x2f4a3a, x: -34, z: 9.8, w: 6.4, d: 7, h: 3.0, color: 0xc8584a, face: [-34, 0] },
+      { name: 'Tea Room', style: 'town', shop: false, awning: 0x8a4a2a, shutter: 0x2f4a3a, x: 34, z: -9.8, w: 6.4, d: 7, h: 3.0, color: 0x4f8f8a, face: [34, 0] },
+      { name: 'Toymaker', style: 'town', shop: true, awning: 0x6a3a8a, shutter: 0x2f4a3a, x: 34, z: 9.8, w: 6.4, d: 7, h: 3.5, color: 0xe8dcc0, face: [34, 0] },
     ],
-    // Trampolines throw you high enough to land on the roofs.
-    trampolines: [['Corner Inn', -1], ['Cocoa Café', 1]],
-    cars: [[-12, 0.6, 0, 1], [0.6, -11, Math.PI / 2, 2]],
-    trees: [[-17, -2, 1.2], [20.5, 13, 1.2], [-8, -19.5, 1.3], [4, 18, 1.1], [-16, 15, 1.0], [16, -15, 1.0]],
-    bareTrees: [[-16, -15, 1.0], [15, 16, 1.0]],
-    lamps: [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]],
-    rocks: [[11, 17.5, 1.2], [-19, -8, 1.3], [-4.2, -6.9, 1.0], [-3.2, -7.9, 0.6], [-4.2, 7.0, 1.0], [-3.2, 8.0, 0.6]],
-    fences: [[-15.5, 3.5, -15.5, 11], [15.5, -3.5, 15.5, -11]],
-    mounds: [],
-    coins: [[0, 10.5, 0], [-10, 7.2, -9.5], [10, 7, -9.5], [-6.5, 1, 0], [6.5, 1, 0], [0, 1, 6.5], [0, 1, -6.5], [-13, 1, 3.8], [13, 1, -4], [-10, 1, -2], [10, 1, 2], [0, 1, 13], [2.5, 1, -13]],
+    trampolines: [['Music Box', 1], ['Toymaker', -1]],
+    cars: [[2.1, 17, Math.PI / 2, 1], [-2.1, 23, -Math.PI / 2, 2], [2.1, -17, Math.PI / 2, 3], [-2.1, -23, -Math.PI / 2, 0]],
+    trees: [[-8, 22, 1.1], [8, 22, 1.0], [-8, -22, 1.1], [8, -22, 1.0], [-42, 0, 1.2], [42, 0, 1.2]],
+    bareTrees: [[-6, 16, 0.9], [6, -16, 0.9]],
+    lamps: [[-13, 4.6], [-24, 4.6], [-35, 4.6], [13, -4.6], [24, -4.6], [35, -4.6], [-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]],
+    rocks: [[-11, 24, 1.0], [-10, 25.8, 0.6], [11, -24, 1.0]],
+    fences: [],
+    mounds: [[-40, 8, 1], [40, -8, 1]],
+    coins: [[-16, 9.5, -9.8], [25, 9.5, 9.8], [0, 10.5, 0], [-20, 1, 0], [20, 1, 0], [-34, 1, 0], [34, 1, 0], [0, 1, 18], [0, 1, -18], [-10, 1, 3], [10, 1, -3], [-20.5, 1, 9], [20.5, 1, -9]],
   },
   {
     name: 'Evergreen Market',
@@ -166,8 +173,9 @@ const RAW_LEVELS = [
 // back from the road). Positions scale; sizes of things don't.
 // ---------------------------------------------------------------------------
 const SPREAD = 1.45;
-const xz = ([x, z, ...rest]) => [x * SPREAD, z * SPREAD, ...rest];
 function spread(L) {
+  const SPREAD = L.spread ?? 1.45;
+  const xz = ([x, z, ...rest]) => [x * SPREAD, z * SPREAD, ...rest];
   const o = { ...L };
   o.spawn = xz(L.spawn);
   if (L.guide) o.guide = xz(L.guide);

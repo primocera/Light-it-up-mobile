@@ -301,6 +301,50 @@ function pineGeometry(seed = 1) {
   return mergeColored(parts);
 }
 
+/** Snow-frosted shrub (height ~1): soft upright cluster, white with a faint green-blue base. */
+function snowBushGeometry() {
+  const rnd = mulberry(77);
+  const parts = [];
+  const blobs = [[0, 0.32, 0, 0.42], [0.18, 0.5, 0.08, 0.32], [-0.16, 0.52, -0.06, 0.33], [0.02, 0.72, 0.03, 0.3], [0.08, 0.9, -0.02, 0.2], [-0.2, 0.3, 0.14, 0.28], [0.2, 0.28, -0.15, 0.27]];
+  for (const [x, y, z, r] of blobs) {
+    const g = new THREE.IcosahedronGeometry(r, 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const j = 0.9 + rnd() * 0.18;
+      p.setXYZ(i, p.getX(i) * j, p.getY(i) * j * 1.05, p.getZ(i) * j);
+    }
+    g.translate(x, y, z);
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const h = THREE.MathUtils.clamp(p.getY(i) / 0.5, 0, 1);
+      const c = new THREE.Color(0xc9d6d2).lerp(new THREE.Color(0xffffff), 0.65 + 0.35 * h);
+      col.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g);
+  }
+  const merged = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }), false);
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** All of a level's snowy bushes in one instanced mesh (cheap on phones); you can hop on them. */
+function buildBushes(spots, ctx) {
+  if (!spots.length) return;
+  ctx.snowBushGeo ??= snowBushGeometry();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2a40, emissiveIntensity: 0.35 });
+  const mesh = new THREE.InstancedMesh(ctx.snowBushGeo, mat, spots.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  spots.forEach(([x, z, s], i) => {
+    q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, (x * 7.1 + z * 3.3) % 6.28);
+    sc.set(s, s * (0.95 + ((i * 13) % 7) / 30), s);
+    mesh.setMatrixAt(i, m4.compose(p.set(x, 0, z), q, sc));
+    ctx.colliders.push({ type: 'circle', x, z, r: 0.42 * s, top: 0.95 * s });
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  ctx.root.add(mesh);
+}
+
 /** Big old bare oak: thick gnarled trunk, heavy forked limbs with snow on top (height ~1). */
 function bareTreeGeometry(seed = 3) {
   const rnd = mulberry(seed);
@@ -727,26 +771,16 @@ function buildHouse(def, ctx) {
     g.add(icicles);
   }
 
-  // Snowy bushes either side of the steps (you can hop on them).
+  // Cute snowy bushes at the front corners (and either side of the porch steps).
   g.updateMatrixWorld(true);
-  if (porch) {
-    const bz = d / 2 + pd + 0.9;
-    for (const bx of [doorX - 2.1, doorX + 2.1]) {
-      if (Math.abs(bx) > w / 2 + 0.3) continue;
-      const bush = new THREE.Group();
-      const rnd = mulberry(Math.round(bx * 31 + x * 3 + z));
-      for (let i = 0; i < 4; i++) {
-        const b = new THREE.Mesh(ctx.bushGeo, i === 0 ? mats.bushGreen : mats.snow);
-        const sc = 0.45 + rnd() * 0.25;
-        b.scale.set(sc * 1.2, sc * 0.8, sc);
-        b.position.set((rnd() - 0.5) * 0.7, 0.3 + rnd() * 0.15, (rnd() - 0.5) * 0.4);
-        b.castShadow = b.receiveShadow = true;
-        bush.add(b);
-      }
-      bush.position.set(bx, 0, bz);
-      g.add(bush);
-      const wp = V(bx, 0, bz).applyMatrix4(g.matrixWorld);
-      colliders.push({ type: 'circle', x: wp.x, z: wp.z, r: 0.55, top: 0.75 });
+  {
+    const fz = d / 2 + (porch ? pd + 0.9 : 0.85);
+    const spots = [[-w / 2 + 0.3, fz, 1.0], [w / 2 - 0.3, fz, 0.9]];
+    if (porch) spots.push([doorX - 1.6, fz + 0.1, 0.75], [doorX + 1.6, fz + 0.1, 0.8]);
+    for (const [lx, lz, sc] of spots) {
+      if (Math.abs(lx - doorX) < 1.1) continue;
+      const wp = V(lx, 0, lz).applyMatrix4(g.matrixWorld);
+      (ctx.bushSpots ??= []).push([wp.x, wp.z, sc]);
     }
   }
 
@@ -961,6 +995,12 @@ function buildTownhouse(def, ctx) {
   }
   const glow = groundGlow(0xffa14a, Math.max(w, d) * 2.4, 0);
   g.add(glow);
+  g.updateMatrixWorld(true);
+  for (const [lx, lz, sc] of [[-w / 2 + 0.35, d / 2 + 0.7, 0.85], [w / 2 + 1.3, d / 2 - 0.6, 1.0]]) {
+    if (Math.abs(lx - doorX) < 1.0) continue;
+    const wp = V(lx, 0, lz).applyMatrix4(g.matrixWorld);
+    (ctx.bushSpots ??= []).push([wp.x, wp.z, sc]);
+  }
 
   // Strand targets: front gable edges, both side eaves (+ awning).
   const yE = h + 0.06, xE = E + 0.08, zF = halfD + 0.06, ridge = h + rh + 0.24;
@@ -1200,6 +1240,7 @@ function ratrak(road, ctx, kind = 'ratrak') {
   const long = road.w >= road.l, len = long ? road.w : road.l;
   if (kind !== 'ratrak') return roadVehicle(kind, road, ctx);
   const g = new THREE.Group();
+  g.userData.dynamic = true;
   const M = (c, e = 0, ei = 0) => new THREE.MeshLambertMaterial({ color: c, emissive: e, emissiveIntensity: ei });
   const body = M(0xd8402a), dark = M(0x1c1d24), grey = M(0x6a6e7a), blade = M(0xf2b632);
   const glass = M(0x2a3550, 0x1a2240, 0.4), beacon = M(0xffa020, 0xff8a00, 2.5), lamp = M(0xfff4d0, 0xfff0c0, 2.4);
@@ -1389,6 +1430,7 @@ const VEHICLES = {
 function roadVehicle(kind, road, ctx) {
   const v = VEHICLES[kind](ctx);
   const g = v.g;
+  g.userData.dynamic = true;
   ctx.root.add(g);
   const glow = groundGlow(0xfff0c0, 5, 0.3);
   glow.position.set(3.5, 0.03, 0);
@@ -1579,6 +1621,7 @@ function zoneBrook(def, ctx, landmarks) {
     return { ...sk, c };
   });
   const rz = VEHICLES.resurfacer(ctx);
+  rz.g.userData.dynamic = true;
   ctx.root.add(rz.g);
   const rzCol = { type: 'box', x: 0, z: 0, rot: 0, hw: rz.hw, hd: rz.hd, top: rz.top };
   ctx.colliders.push(rzCol);
@@ -1618,7 +1661,8 @@ function zonePlaza(def, ctx, landmarks) {
   ctx.root.add(rim);
   // Market stalls round the edge (decoratable!).
   const colors = [0xc8303c, 0x2f7a5a, 0x2f5aa8, 0xd88a2a];
-  [30, 150, 210, 330].forEach((deg, i) => landmarks.push(stall(ctx, Math.cos(deg * Math.PI / 180) * 13, Math.sin(deg * Math.PI / 180) * 13, -deg * Math.PI / 180 - Math.PI / 2, colors[i], `Market Stall ${i + 1}`)));
+  const SR = def.stallRing ?? 13;
+  [30, 150, 210, 330].forEach((deg, i) => landmarks.push(stall(ctx, Math.cos(deg * Math.PI / 180) * SR, Math.sin(deg * Math.PI / 180) * SR, -deg * Math.PI / 180 - Math.PI / 2, colors[i], `Market Stall ${i + 1}`)));
   // Benches.
   for (const deg of [60, 120, 240, 300]) {
     const a = deg * Math.PI / 180, x = Math.cos(a) * 9.4, z = Math.sin(a) * 9.4;
@@ -1635,7 +1679,8 @@ function zonePlaza(def, ctx, landmarks) {
   const g = def.gazebo;
   if (g) landmarks.push(gazebo(ctx, g[0], g[1]));
   // Penguin statue by the Town Tree.
-  landmarks.push(penguin(ctx, 5.2, 4.0, -0.6));
+  const pg = def.penguin ?? [7.2, -7.0];
+  landmarks.push(penguin(ctx, pg[0], pg[1], Math.atan2(-pg[0], -pg[1])));
 }
 
 /** A snowy penguin statue (like the PC game's) you can wrap in lights. */
@@ -1783,6 +1828,7 @@ function trampolineByHouse([name, side = 1], ctx) {
 
 function trampoline([x, z], ctx, aim = null) {
   const g = new THREE.Group();
+  g.userData.dynamic = true;
   g.position.set(x, 0, z);
   const frame = new THREE.MeshLambertMaterial({ color: 0x2b2e3c });
   const pad = new THREE.MeshLambertMaterial({ color: 0x2f4f9a });
@@ -1826,7 +1872,7 @@ function buildCoins(list, ctx) {
     const m = new THREE.Mesh(geo, mat);
     m.add(new THREE.Mesh(rimGeo, rim));
     m.position.set(cx, cy, cz);
-    m.userData = { i, base: cy, phase: i * 1.7 };
+    m.userData = { i, base: cy, phase: i * 1.7, dynamic: true };
     ctx.root.add(m);
     return m;
   });
@@ -2062,6 +2108,59 @@ function buildGuide([x, z], spawn, ctx) {
 // ---------------------------------------------------------------------------
 // Level builder
 // ---------------------------------------------------------------------------
+/**
+ * Merge every static mesh in the level that shares a material into one mesh
+ * (hundreds of draw calls -> a few dozen), so dense streets stay smooth on
+ * phones. Moving things (flagged userData.dynamic) are left alone; material
+ * animations (window glow, lamp glass) still work since materials are kept.
+ * The original meshes stay as detached ray-cast targets.
+ */
+function batchStatic(root) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const walk = (o) => {
+    for (const c of [...o.children]) {
+      if (c.userData.dynamic) continue;
+      if (c.isMesh && !c.isInstancedMesh && !Array.isArray(c.material) && c.material.visible !== false && c.geometry.attributes.position) {
+        const key = `${c.material.uuid}|${c.castShadow ? 1 : 0}${c.receiveShadow ? 1 : 0}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(c);
+      }
+      walk(c);
+    }
+  };
+  walk(root);
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const mat = list[0].material;
+    const needUV = !!mat.map;
+    const needColor = !!mat.vertexColors;
+    const geos = [];
+    for (const m of list) {
+      let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      g.applyMatrix4(m.matrixWorld);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      for (const name of Object.keys(g.attributes)) {
+        if (name === 'position' || name === 'normal' || (name === 'uv' && needUV) || (name === 'color' && needColor)) continue;
+        g.deleteAttribute(name);
+      }
+      if (needUV && !g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (needColor && !g.attributes.color) { geos.length = 0; break; }
+      g.morphAttributes = {};
+      geos.push(g);
+    }
+    if (geos.length !== list.length) continue;
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = list[0].castShadow;
+    mesh.receiveShadow = list[0].receiveShadow;
+    mesh.renderOrder = list[0].renderOrder;
+    root.add(mesh);
+    for (const m of list) m.parent.remove(m);
+  }
+}
+
 export function buildLevel(def) {
   const mats = makeMats();
   const ctx = {
@@ -2143,6 +2242,7 @@ export function buildLevel(def) {
   }
 
   for (const h of def.houses) landmarks.push(h.style === 'town' ? buildTownhouse(h, ctx) : buildHouse(h, ctx));
+  buildBushes(ctx.bushSpots ?? [], ctx);
   if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx);
   for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs * 1.7, ctx); // big old oaks, like the PC game
@@ -2223,6 +2323,8 @@ export function buildLevel(def) {
     }
     return best;
   }
+
+  batchStatic(root);
 
   function update(dt, t) {
     for (const f of ctx.animators) f(dt, t);

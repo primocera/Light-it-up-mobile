@@ -49,6 +49,7 @@ export class Ferret {
   constructor(opts = {}) {
     const C = { ...BASE_C, ...(opts.colors ?? {}) };
     this.group = new THREE.Group();
+    this.group.userData.dynamic = true; // animated: never static-batched
     this.body = new THREE.Group(); // bobs / leans / breathes
     this.group.add(this.body);
 
