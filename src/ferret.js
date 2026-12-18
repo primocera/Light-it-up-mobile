@@ -21,7 +21,9 @@ const BASE_C = {
   wire: 0x111114,
 };
 
-const std = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 });
+// A little self-colour so the blue dusk / night light doesn't tint him:
+// his fur, coat and collar read the same in any lighting.
+const std = (color, rough = 0.85) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, emissive: color, emissiveIntensity: 0.32 });
 
 function part(geo, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
   const m = new THREE.Mesh(geo, mat);
