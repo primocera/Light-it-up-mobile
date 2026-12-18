@@ -805,3 +805,7 @@ body.touch .actions { grid-template-columns: auto auto; }
    panels like the shop grid and map keep their own pan rules). */
 :where(#hud, #hud *) { touch-action: manipulation; }
 :where(#game, .joy, .joy-hint) { touch-action: none; }
+
+/* Fade through black when walking through a door */
+.fade { position: absolute; inset: 0; background: #0a0814; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 7; }
+.fade.on { opacity: 1; }

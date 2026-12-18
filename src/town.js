@@ -808,7 +808,7 @@ function buildHouse(def, ctx) {
   ctx.doors.push({
     pos: V(doorX, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld),
     normal: V(0, 0, 1).transformDirection(g.matrixWorld),
-    porch, deckY: porch ? 0.34 : 0, rot,
+    porch, deckY: porch ? 0.34 : 0, rot, signY: porch ? 2.42 : 2.6,
   });
 
   const lm = new Landmark({ name: def.name ?? 'Cabin', segments, threshold: 0.5, reward: def.reward ?? 5 });
@@ -1017,12 +1017,13 @@ function buildTownhouse(def, ctx) {
   );
   g.updateMatrixWorld(true);
   const segments = targets.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
-  ctx.doors.push({ pos: V(doorX, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld), normal: V(0, 0, 1).transformDirection(g.matrixWorld), porch: false, deckY: 0, rot });
+  ctx.doors.push({ pos: V(doorX, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld), normal: V(0, 0, 1).transformDirection(g.matrixWorld), porch: false, deckY: 0, rot, signY: def.shop ? 3.4 : 2.75 });
   const lm = new Landmark({ name: def.name ?? 'Townhouse', segments, threshold: 0.5, reward: def.reward ?? 6 });
   let k = 0;
   animators.push((dt, t) => {
     k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
-    winMat.emissiveIntensity = k * (2.4 + 0.15 * Math.sin(t * 4 + x));
+    const nightGlow = THREE.MathUtils.smoothstep(ctx.env.night, 0.25, 0.6) * 0.75;
+    winMat.emissiveIntensity = Math.max(k * (2.4 + 0.15 * Math.sin(t * 4 + x)), nightGlow);
     atticMat.emissiveIntensity = Math.max(k, THREE.MathUtils.smoothstep(ctx.env.night, 0.2, 0.55) * 0.85) * (2.2 + 0.1 * Math.sin(t * 3 + z));
     glow.material.opacity = k * 0.45;
   });
@@ -1660,11 +1661,12 @@ function zonePlaza(def, ctx, landmarks) {
   cob.needsUpdate = true;
   cob.repeat.set(5, 5);
   cob.wrapS = cob.wrapT = THREE.RepeatWrapping;
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(11, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9cce6, map: cob }));
+  const PR = def.plazaR ?? 11;
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(PR, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xc9cce6, map: cob }));
   plaza.position.y = 0.025;
   plaza.receiveShadow = true;
   ctx.root.add(plaza);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(10.9, 11.5, 48).rotateX(-Math.PI / 2), VM(0x7a7e9a));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(PR - 0.1, PR + 0.5, 56).rotateX(-Math.PI / 2), VM(0x7a7e9a));
   rim.position.y = 0.03;
   ctx.root.add(rim);
   // Market stalls round the edge (decoratable!).
@@ -1673,8 +1675,8 @@ function zonePlaza(def, ctx, landmarks) {
   [30, 150, 210, 330].forEach((deg, i) => landmarks.push(stall(ctx, Math.cos(deg * Math.PI / 180) * SR, Math.sin(deg * Math.PI / 180) * SR, -deg * Math.PI / 180 - Math.PI / 2, colors[i], `Market Stall ${i + 1}`)));
   // Benches round the square.
   for (const deg of [60, 120, 240, 300]) {
-    const a = deg * Math.PI / 180;
-    bench(ctx, Math.cos(a) * 9.4, Math.sin(a) * 9.4, -a + Math.PI / 2);
+    const a = deg * Math.PI / 180, br = (def.plazaR ?? 11) - 1.6;
+    bench(ctx, Math.cos(a) * br, Math.sin(a) * br, -a + Math.PI / 2);
   }
   const g = def.gazebo;
   if (g) landmarks.push(gazebo(ctx, g[0], g[1]));
@@ -1752,30 +1754,75 @@ function bench(ctx, x, z, rot = 0) {
   ctx.colliders.push({ type: 'box', x, z, rot, hw: 0.95, hd: 0.3, top: 0.58 });
 }
 
-/** Striped market stall with a counter; its canopy edge takes lights. */
+/**
+ * Christmas-market hut: plank walls, a steep snowy gable roof, an open front
+ * with a counter, warm light inside and goods on display. Its roof edges
+ * take lights.
+ */
 function stall(ctx, x, z, rot, color, name) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.rotation.y = rot;
-  const wood = VM(0x7a5236), dark = VM(0x3e2a22);
-  boxIn(g, 2.6, 1.0, 1.1, wood, 0, 0.5, 0);
-  boxIn(g, 2.7, 0.08, 1.2, dark, 0, 1.04, 0);
-  for (const [px, pz] of [[-1.25, -0.5], [1.25, -0.5], [-1.25, 0.6], [1.25, 0.6]]) boxIn(g, 0.08, 2.4, 0.08, dark, px, 1.2, pz);
-  for (let i = 0; i < 6; i++) {
-    const st = boxIn(g, 2.9 / 6, 0.06, 1.7, VM(i % 2 ? 0xf4efe4 : color), -1.45 + (i + 0.5) * (2.9 / 6), 2.45, 0.1);
-    st.rotation.x = 0.2;
+  const tx = textures();
+  const wood = new THREE.MeshLambertMaterial({ color: 0x9a6a44, map: tx.planks });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x4a3222 });
+  const warm = new THREE.MeshLambertMaterial({ color: 0x3a2a1a, emissive: 0xffb45a, emissiveIntensity: 0.9 });
+  const W = 2.8, D = 2.0, H = 2.2, rh = 1.2;
+  const add = (m) => { m.castShadow = true; g.add(m); return m; };
+  // Back and side walls, a low front wall under the counter, posts either side of the opening.
+  add(new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.1), wood)).position.set(0, H / 2, -D / 2);
+  for (const sx of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(0.1, H, D), wood)).position.set(sx * W / 2, H / 2, 0);
+  add(new THREE.Mesh(new THREE.BoxGeometry(W, 0.95, 0.1), wood)).position.set(0, 0.48, D / 2);
+  for (const sx of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(0.16, H, 0.16), dark)).position.set(sx * (W / 2 - 0.05), H / 2, D / 2);
+  // Counter shelf + warm glowing back (lit from inside).
+  add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.08, 0.45), dark)).position.set(0, 1.0, D / 2 + 0.12);
+  const glowBack = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.2, H - 0.3), warm);
+  glowBack.position.set(0, H / 2 + 0.1, -D / 2 + 0.06);
+  g.add(glowBack);
+  // Steep gable roof with thick snow, and a coloured trim board along the front.
+  const L = Math.hypot(W / 2 + 0.35, rh) + 0.05, a = Math.atan2(rh, W / 2 + 0.35);
+  for (const sx of [1, -1]) {
+    const slope = add(new THREE.Mesh(new THREE.BoxGeometry(L, 0.12, D + 0.6), dark));
+    slope.position.set((sx * (W / 2 + 0.35)) / 2, H + rh / 2, 0.1);
+    slope.rotation.z = -sx * a;
+    const snow = add(new THREE.Mesh(new THREE.BoxGeometry(L - 0.05, 0.18, D + 0.55), ctx.mats.roofSnow));
+    snow.position.set((sx * (W / 2 + 0.35)) / 2 + sx * Math.sin(a) * 0.14, H + rh / 2 + Math.cos(a) * 0.14, 0.1);
+    snow.rotation.z = -sx * a;
   }
-  const sn = boxIn(g, 2.8, 0.08, 1.5, ctx.mats.roofSnow, 0, 2.52, 0.05);
-  sn.rotation.x = 0.2;
-  // Goods: little gift boxes and jars.
-  for (let i = 0; i < 5; i++) boxIn(g, 0.25, 0.22, 0.25, VM([0xc8303c, 0x2f7a5a, 0xe9c14d, 0x4a72b0, 0xf4efe4][i]), -1.0 + i * 0.5, 1.2, 0.1);
+  const tri = new THREE.Shape();
+  tri.moveTo(-W / 2, 0); tri.lineTo(W / 2, 0); tri.lineTo(0, rh); tri.closePath();
+  for (const sz of [-1, 1]) {
+    const gable = add(new THREE.Mesh(new THREE.ShapeGeometry(tri), wood));
+    gable.position.set(0, H, sz * D / 2);
+    if (sz < 0) gable.rotation.y = Math.PI;
+  }
+  const trim = add(new THREE.Mesh(new THREE.BoxGeometry(W + 0.2, 0.22, 0.06), VM(color)));
+  trim.position.set(0, H - 0.05, D / 2 + 0.04);
+  // Goods: gingerbread, jars, little gift boxes, a garland of greenery.
+  const goods = [0xc8303c, 0x2f7a5a, 0xe9c14d, 0x8a4a2a, 0xf4efe4, 0x4a72b0];
+  for (let i = 0; i < 7; i++) {
+    const m = add(new THREE.Mesh(i % 2 ? new THREE.CylinderGeometry(0.09, 0.09, 0.2, 10) : new THREE.BoxGeometry(0.2, 0.16, 0.2), VM(goods[i % goods.length])));
+    m.position.set(-1.05 + i * 0.35, 1.13, D / 2 + 0.12);
+  }
+  for (let i = 0; i < 3; i++) {
+    const shelf = add(new THREE.Mesh(new THREE.BoxGeometry(W - 0.3, 0.05, 0.25), dark));
+    shelf.position.set(0, 1.25 + i * 0.35, -D / 2 + 0.2);
+  }
+  const garland = add(new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.07, 6, 18, Math.PI), VM(0x2a5a3a)));
+  garland.position.set(0, H - 0.25, D / 2 + 0.08);
+  garland.rotation.z = Math.PI;
+  garland.scale.set(1.05, 0.25, 1);
+  const pool = groundGlow(0xffb45a, 3.5, 0.3);
+  pool.position.set(0, 0.03, D / 2 + 0.6);
+  g.add(pool);
   ctx.root.add(g);
-  ctx.surfaces.push(...g.children);
-  ctx.colliders.push({ type: 'box', x, z, rot, hw: 1.35, hd: 0.65, top: 1.08 });
+  ctx.surfaces.push(...g.children.filter((c) => c.isMesh && c !== pool));
+  ctx.colliders.push({ type: 'box', x, z, rot, hw: W / 2 + 0.1, hd: D / 2 + 0.25, top: H + 0.1 });
   g.updateMatrixWorld(true);
-  const W = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
-  const segments = [[W(-1.45, 2.3, 0.95), W(1.45, 2.3, 0.95)], [W(-1.45, 2.3, 0.95), W(-1.45, 2.62, -0.7)], [W(1.45, 2.3, 0.95), W(1.45, 2.62, -0.7)]];
-  return new Landmark({ name, segments, threshold: 0.45, snapRadius: 0.55, reward: 2, kind: 'stall', weight: 0.35 });
+  const P = (px, py, pz) => new THREE.Vector3(px, py, pz).applyMatrix4(g.matrixWorld);
+  const ex = W / 2 + 0.42, ey = H - 0.02, ez = D / 2 + 0.38;
+  const segments = [[P(-ex, ey, ez), P(0, H + rh + 0.1, ez)], [P(0, H + rh + 0.1, ez), P(ex, ey, ez)], [P(-ex, ey, ez), P(-ex, ey, -D / 2 - 0.2)], [P(ex, ey, ez), P(ex, ey, -D / 2 - 0.2)]];
+  return new Landmark({ name, segments, threshold: 0.45, snapRadius: 0.55, reward: 3, kind: 'stall', weight: 0.35 });
 }
 
 /** Octagonal bandstand gazebo: string its roof edge and it glows. */
@@ -2065,45 +2112,142 @@ function signTexture(text) {
 }
 
 /**
- * Hazel's shop: she stands on the porch (or doorstep) of her house with a
- * crate of light coils, under a hanging "Bellflower Hardware" sign.
+ * Hazel's shop. Outside: a plaque on the wall above her door and a warm
+ * doorway. Walk in through the door and you're in her shop: shelves of
+ * light coils, a counter with Hazel behind it, a little lit tree and warm
+ * hanging lamps. (The room is built off to the side of the map; main.js
+ * moves you in and out through the door.)
  */
 function buildShopHouse(door, townName, ctx) {
   const n = door.normal;
-  const out = door.porch ? 1.1 : 1.0;
-  const px = door.pos.x + n.x * out, pz = door.pos.z + n.z * out;
-  const customer = new THREE.Vector3(px + n.x * 3, 0, pz + n.z * 3);
-  // Hazel is a plain river otter: brown fur all over, cream chest fluff and a
-  // little knitted scarf. No hat, no coat.
-  const keeper = critter({ fur: 0x6e4a30, furDark: 0x3e2a1c, cream: 0xd9c4a4, coat: 0x5e3f29, coatDark: 0x4a3120, collar: 0xd9c4a4 },
-    px + n.z * 0.7, door.deckY, pz - n.x * 0.7, customer, ctx, 1.1);
+  // Plaque flat on the wall above the door.
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.44), new THREE.MeshLambertMaterial({ map: signTexture(`${townName} Hardware`), emissive: 0x3a2a18, emissiveIntensity: 0.5 }));
+  plaque.position.set(door.pos.x + n.x * 0.06, door.signY, door.pos.z + n.z * 0.06);
+  plaque.rotation.y = door.rot;
+  ctx.root.add(plaque);
+  // Warm light spilling out of the doorway.
+  const spill = groundGlow(0xffb45a, 3.2, 0.45);
+  spill.position.set(door.pos.x + n.x * 1.2, door.deckY + 0.04, door.pos.z + n.z * 1.2);
+  ctx.root.add(spill);
+  const enter = new THREE.Vector3(door.pos.x + n.x * 0.75, 0, door.pos.z + n.z * 0.75);
+  const outside = { x: door.pos.x + n.x * 2.6, z: door.pos.z + n.z * 2.6, yaw: Math.atan2(-n.x, -n.z) };
+
+  // ---- Interior ----
+  const IX = 320, IZ = 320, W = 8, D = 7, H = 3.3;
+  const room = new THREE.Group();
+  room.position.set(IX, 0, IZ);
+  const tx = textures();
+  const lit = (c, e = 0x2a1a0c, ei = 0.55, map = null) => new THREE.MeshLambertMaterial({ color: c, emissive: e, emissiveIntensity: ei, map });
+  const floorM = lit(0x9a6a44, 0x4a2c14, 0.75, tx.planks), wallM = lit(0xe8d6b4, 0x8a6a44, 0.8), beamM = lit(0x6a4630, 0x3a2410, 0.6);
+  const woodM = lit(0x7a5236, 0x2a1a0c, 0.45), darkM = lit(0x4a3222, 0x1a1008, 0.4);
+  const parts = [];
+  const box = (w, h, d, m, x, y, z, solid = false) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    room.add(b);
+    parts.push(b);
+    if (solid) ctx.colliders.push({ type: 'box', x: IX + x, z: IZ + z, rot: 0, hw: w / 2, hd: d / 2 });
+    return b;
+  };
+  box(W, 0.1, D, floorM, 0, -0.05, 0);
+  box(W, 0.1, D, wallM, 0, H, 0); // ceiling
+  for (const bx of [-2.6, 0, 2.6]) box(0.22, 0.22, D, beamM, bx, H - 0.15, 0);
+  box(W, H, 0.2, wallM, 0, H / 2, -D / 2, true); // back wall
+  for (const sx of [-1, 1]) box(0.2, H, D, wallM, sx * W / 2, H / 2, 0, true);
+  // Front wall with a doorway in the middle.
+  box((W - 1.4) / 2, H, 0.2, wallM, -(W / 2 + 0.7) / 2, H / 2, D / 2, true);
+  box((W - 1.4) / 2, H, 0.2, wallM, (W / 2 + 0.7) / 2, H / 2, D / 2, true);
+  box(1.4, H - 2.4, 0.2, wallM, 0, 2.4 + (H - 2.4) / 2, D / 2);
+  // A wainscot of dark wood round the walls.
+  box(W - 0.3, 0.9, 0.05, woodM, 0, 0.45, -D / 2 + 0.12);
+  for (const sx of [-1, 1]) box(0.05, 0.9, D - 0.3, woodM, sx * (W / 2 - 0.12), 0.45, 0);
+  // Counter with a till; Hazel stands behind it.
+  box(3.4, 1.05, 0.8, woodM, 0, 0.52, -1.4, true);
+  box(3.6, 0.08, 0.95, darkM, 0, 1.08, -1.4);
+  box(0.4, 0.3, 0.32, lit(0xb8893a, 0x5a3a10, 0.6), 1.1, 1.27, -1.45);
+  box(1.4, 0.38, 1.0, darkM, 0, 0.19, -2.3);
+  const keeper = critter({ fur: 0x6e4a30, furDark: 0x3e2a1c, cream: 0xd9c4a4, coat: 0x5e3f29, coatDark: 0x4a3120, collar: 0xd9c4a4 }, IX, 0.38, IZ - 2.3, new THREE.Vector3(IX, 0, IZ + 3), ctx, 1.15); // on a step behind the counter
   const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 6, 16), new THREE.MeshLambertMaterial({ color: 0x5a7a6a }));
   scarf.rotation.x = Math.PI / 2;
   scarf.position.set(0, -0.13, 0);
   keeper.head.add(scarf);
-  // Crate of coils beside her.
-  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.5), new THREE.MeshLambertMaterial({ color: 0x8a5a36 }));
-  crate.position.set(px - n.z * 0.5, door.deckY + 0.23, pz + n.x * 0.5);
-  crate.rotation.y = door.rot;
-  crate.castShadow = true;
-  ctx.root.add(crate);
-  const coilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc27a).multiplyScalar(1.4) });
-  for (let i = 0; i < 3; i++) {
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 14), coilMat);
-    coil.position.set(crate.position.x + (i - 1) * 0.18 * Math.cos(door.rot), door.deckY + 0.5, crate.position.z - (i - 1) * 0.18 * Math.sin(door.rot));
-    coil.rotation.set(-1.2, door.rot, 0);
-    ctx.root.add(coil);
+  // Shelves of light coils along the back and sides.
+  const coilCols = [0xff4a3a, 0xffd04a, 0x3aff6a, 0x4ab8ff, 0xb36bff, 0xffc27a];
+  const coilGeo = new THREE.TorusGeometry(0.1, 0.028, 6, 14);
+  const coilMats = coilCols.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(1.15) }));
+  const bulbMats = coilCols.map((c) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(2) }));
+  const shelfRow = (x0, x1, z, rotY, lvls) => {
+    for (let l = 0; l < lvls; l++) {
+      const y = 0.55 + l * 0.6;
+      const len = Math.abs(x1 - x0) || 2.6;
+      const sh = box(rotY ? 0.4 : len, 0.06, rotY ? len : 0.4, darkM, rotY ? x0 : (x0 + x1) / 2, y, rotY ? z : z);
+      const count = Math.floor(len / 0.34);
+      for (let i = 0; i < count; i++) {
+        const c = new THREE.Mesh(coilGeo, coilMats[(i + l) % coilCols.length]);
+        const off = -len / 2 + 0.2 + i * 0.34;
+        c.position.set(rotY ? x0 : (x0 + x1) / 2 + off, y + 0.15, rotY ? z + off : z);
+        c.rotation.y = rotY ? Math.PI / 2 : 0;
+        room.add(c);
+      }
+    }
+  };
+  shelfRow(-3.2, 3.2, -D / 2 + 0.35, false, 4);
+  shelfRow(-W / 2 + 0.35, 0, -0.3, true, 3);
+  shelfRow(W / 2 - 0.35, 0, -0.3, true, 3);
+  ctx.colliders.push({ type: 'box', x: IX - W / 2 + 0.35, z: IZ - 0.3, rot: 0, hw: 0.25, hd: 1.4 }, { type: 'box', x: IX + W / 2 - 0.35, z: IZ - 0.3, rot: 0, hw: 0.25, hd: 1.4 });
+  // Little lit tree in the corner, a rug, frosted windows, hanging lamps.
+  const treeM = lit(0x2a5a3a, 0x0a2010, 0.4);
+  const tree = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.8, 10), treeM);
+  tree.position.set(W / 2 - 0.9, 0.9, D / 2 - 1.0);
+  room.add(tree);
+  for (let i = 0; i < 18; i++) {
+    const t = i / 18, a2 = t * Math.PI * 7, r = 0.55 * (1 - t) + 0.05;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), bulbMats[i % coilCols.length]);
+    bulb.position.set(tree.position.x + Math.cos(a2) * r, 0.15 + t * 1.6, tree.position.z + Math.sin(a2) * r);
+    room.add(bulb);
   }
-  // Hanging sign.
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.47), new THREE.MeshLambertMaterial({ map: signTexture(`${townName} Hardware`), side: THREE.DoubleSide, emissive: 0x3a2a18, emissiveIntensity: 0.4 }));
-  sign.position.set(px + n.x * 0.6 - n.z * 1.4, door.deckY + 2.0, pz + n.z * 0.6 + n.x * 1.4);
-  sign.rotation.y = door.rot;
-  ctx.root.add(sign);
-  const hit = tapBox(ctx, px, door.deckY + 0.9, pz, 2.2, 1.8, 2.2);
+  ctx.colliders.push({ type: 'circle', x: IX + W / 2 - 0.9, z: IZ + D / 2 - 1.0, r: 0.6 });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3, 2).rotateX(-Math.PI / 2), lit(0x9a2a32, 0x3a0a10, 0.5));
+  rug.position.set(0, 0.01, 1.2);
+  room.add(rug);
+  for (const sx of [-1, 1]) {
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2), new THREE.MeshBasicMaterial({ color: 0x9fb0e8 }));
+    win.position.set(sx * (W / 2 - 0.11), 1.9, 1.6);
+    win.rotation.y = -sx * Math.PI / 2;
+    room.add(win);
+    for (const [ww, wh, yo, zo] of [[1.6, 0.08, 0.64, 0], [1.6, 0.08, -0.64, 0], [0.06, 1.3, 0, 0]]) {
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.05, wh, ww), woodM);
+      fr.position.set(sx * (W / 2 - 0.13), 1.9 + yo, 1.6 + zo);
+      room.add(fr);
+    }
+  }
+  for (const lx of [-2.2, 0, 2.2]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.6, 4), darkM);
+    cord.position.set(lx, H - 0.3, 0.3);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.25, 12, 1, true), lit(0x2f5a46, 0x0a2010, 0.3));
+    shade.position.set(lx, H - 0.68, 0.3);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd08a).multiplyScalar(2.4) }));
+    bulb.position.set(lx, H - 0.8, 0.3);
+    const pool2 = groundGlow(0xffc27a, 3.6, 0.4);
+    pool2.position.set(lx, 0.02, 0.3);
+    room.add(cord, shade, bulb, pool2);
+  }
+  // Doormat inside the doorway (walk onto it to go back out).
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7).rotateX(-Math.PI / 2), lit(0x5a4030, 0x1a1008, 0.3));
+  mat.position.set(0, 0.012, D / 2 - 0.5);
+  room.add(mat);
+  room.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+  ctx.root.add(room);
+  ctx.surfaces.push(...parts);
+  const hit = tapBox(ctx, IX, 0.9, IZ - 1.9, 3.6, 1.8, 1.6);
   return {
-    meshes: [hit, crate, sign],
-    pos: new THREE.Vector3(px + n.x * 1.2, 0, pz + n.z * 1.2),
+    meshes: [hit],
+    pos: new THREE.Vector3(IX, 0, IZ - 0.4), // stand at the counter to shop
     keeper,
+    enter, // walk onto this spot outside to go in
+    outside, // where you come back out
+    inside: { x: IX, z: IZ + 0.9, yaw: 0 }, // where you appear inside (on the rug, facing the counter)
+    exit: new THREE.Vector3(IX, 0, IZ + D / 2 - 0.25), // walk here to leave
   };
 }
 

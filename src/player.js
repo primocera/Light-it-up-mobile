@@ -55,6 +55,7 @@ export class Player {
     this.bounds = 30;
     this.surfaces = [];
     this.camDist = CAM_DIST;
+    this.maxCam = CAM_DIST; // shortened indoors
     this.raycaster = new THREE.Raycaster();
     this.vy = 0;
     this.grounded = true;
@@ -119,7 +120,7 @@ export class Player {
     this.vel.set(0, 0, 0);
     this.launch = null;
     this.faceHold = 0;
-    this.camDist = CAM_DIST;
+    this.camDist = Math.min(this.maxCam, CAM_DIST);
     this._apply(0);
   }
 
@@ -278,10 +279,10 @@ export class Player {
     _pivot.set(this.pos.x, this.pos.y + PIVOT_H + Math.sin(this.bobPhase) * 0.015 * this.moving, this.pos.z);
 
     // Pull in if a wall / roof / tree is between the pivot and the camera.
-    let want = CAM_DIST;
+    let want = this.maxCam;
     if (this.surfaces.length) {
       this.raycaster.set(_pivot, _dir.clone().negate());
-      this.raycaster.far = CAM_DIST + 0.3;
+      this.raycaster.far = this.maxCam + 0.3;
       const hits = this.raycaster.intersectObjects(this.surfaces, false);
       for (const h of hits) {
         if (h.point.y < this.pos.y + 0.35) continue; // whatever you stand on: handled by the height clamp

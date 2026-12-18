@@ -143,6 +143,9 @@ function loadLevel(i) {
   hud.showDecoPanel(false);
   hud.hideSay();
   tutWait = 1.2;
+  insideShop = false;
+  snow.points.visible = true;
+  player.maxCam = 4.4;
   controls.reset();
   levelIndex = i;
   townDone = !!save.completed[i];
@@ -578,7 +581,7 @@ document.getElementById('deco-panel').addEventListener('click', (e) => {
 });
 
 document.getElementById('btn-coins').addEventListener('click', () =>
-  hud.toast(`You have ${save.coins} coins. Hazel sells new lights from her porch in Frostbrook Lane.`),
+  hud.toast(`You have ${save.coins} coins. Hazel sells new lights in her shop in Frostbrook Lane (walk in through her door).`),
 );
 document.getElementById('btn-menu').addEventListener('click', openMenu);
 document.getElementById('btn-map').addEventListener('click', openMap);
@@ -810,14 +813,46 @@ function updateTutorial(dt) {
   else if (st.done?.()) tutAdvance();
 }
 
-// Hazel greets you the first time you walk up to her porch.
+// ---------------------------------------------------------------------------
+// Walking in and out of Hazel's shop (the room is built off to the side).
+// ---------------------------------------------------------------------------
+let insideShop = false;
+let doorCd = 0;
+const fadeEl = document.getElementById('fade');
+function doorway(toInside) {
+  const m = level.merchant;
+  fadeEl.classList.add('on');
+  sfx.open();
+  setTimeout(() => {
+    strands.endChain();
+    insideShop = toInside;
+    const at = toInside ? m.inside : m.outside;
+    player.maxCam = toInside ? 1.9 : 4.4; // close camera indoors
+    player.spawn(at.x, at.z, at.yaw);
+    player.pitch = toInside ? 0.38 : 0.42;
+    if (!toInside) atmosphere.setNight(atmosphere.night); // bring the mist back
+    player.bounds = toInside ? Infinity : (level.def.forestInner ?? 36) + 3;
+    snow.points.visible = !toInside;
+    doorCd = 1.2;
+    setTimeout(() => fadeEl.classList.remove('on'), 60);
+  }, 260);
+}
+function updateDoorway(dt) {
+  const m = level?.merchant;
+  doorCd -= dt;
+  if (!m?.enter || doorCd > 0 || hud.modalOpen || fadeEl.classList.contains('on')) return;
+  const spot = insideShop ? m.exit : m.enter;
+  if (Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 0.85 && player.pos.y < 0.5) doorway(!insideShop);
+}
+
+// Hazel greets you the first time you walk up to her counter.
 function updateKeeperMeet() {
   const m = level?.merchant;
   if (!m || save.metKeeper || hud.modalOpen) return;
   if (m.pos.distanceTo(player.pos) < 7) {
     save.metKeeper = true;
     persist();
-    hud.say('Hazel', `Oh, hello! You must be the one who lit up Pinewood Hollow. I'm Hazel, and this is ${TOWN_NAME} Hardware. Come by my porch any time for new lights!`, () => { hud.hideSay(); openMerchant(); });
+    hud.say('Hazel', `Oh, hello! Come in, come in, out of the cold! I'm Hazel, and this is ${TOWN_NAME} Hardware. Have a look at my lights!`, () => { hud.hideSay(); openMerchant(); });
   }
 }
 
@@ -931,6 +966,7 @@ function frame() {
   updateSpill(dt);
   updateCoins(dt);
   updateTutorial(dt);
+  updateDoorway(dt);
   updateKeeperMeet();
   decorTimer -= dt;
   if (decorDirty && decorTimer <= 0 && !strands.busy) { decorTimer = 1.5; saveDecor(); }
@@ -943,6 +979,7 @@ function frame() {
   level?.update(dt, elapsed);
   snow.update(dt, elapsed, player.pos);
   atmosphere.update?.(dt, elapsed, player.pos);
+  if (insideShop) scene.fog.density = 0.002; // no night mist indoors
 
   if (save.fx === 'high') composer.render(dt);
   else renderer.render(scene, camera);
@@ -971,7 +1008,7 @@ save.seenIntro = true;
 renderer.setAnimationLoop(frame);
 
 if (import.meta.env.DEV) {
-  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
+  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, shopState: () => ({ insideShop, doorCd, fade: fadeEl.classList.contains("on"), modal: hud.modalOpen }), tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
   const nq = new URLSearchParams(location.search).get('night');
   if (nq !== null) atmosphere.setNight(+nq);
 }
