@@ -389,7 +389,7 @@ function buildHouse(def, ctx) {
   g.position.set(x, 0, z);
   g.rotation.y = rot;
   root.add(g);
-  (ctx.houseInfo ??= []).push({ name: def.name, x, z, rot, w, d, h, E, halfD, rh });
+  (ctx.houseInfo ??= []).push({ name: def.name, x, z, rot, w, d, h, E, halfD, rh, roofAt: shop ? () => h + 0.36 : (lx, lz) => h + 0.5 + rh * (1 - Math.abs(lz) / halfD) });
   // Walls block you from the ground; above the eaves the roof is walkable.
   colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1, top: h, roof: shop ? { type: 'flat', E, halfD, h: h + 0.36 } : { type: 'gable', E, halfD, h: h + 0.5, rh } });
 
@@ -639,6 +639,72 @@ function buildHouse(def, ctx) {
       roof: { type: 'lean', y0: ph + 0.62, y1: ph + 0.16 } });
   }
 
+  // Dormer windows on the front slope of two-storey houses.
+  if (def.stories === 2 && !shop) {
+    for (const dx of [-w / 4, w / 4]) {
+      const lz = halfD * 0.42, by = h + rh * (1 - lz / halfD) + 0.1;
+      const dm = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 1.5), wallMat);
+      dm.position.set(dx, by + 0.45, lz + 0.35);
+      const droof = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.7, 4), mats.roof);
+      droof.position.set(dx, by + 1.4, lz + 0.35);
+      droof.rotation.y = Math.PI / 4;
+      droof.scale.set(1, 1, 1.15);
+      const dsnow = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.5, 4), mats.roofSnow);
+      dsnow.position.set(dx, by + 1.52, lz + 0.35);
+      dsnow.rotation.y = Math.PI / 4;
+      dsnow.scale.set(1, 1, 1.15);
+      const dw = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), winMat);
+      dw.position.set(dx, by + 0.5, lz + 1.11);
+      const dfr = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.05), mats.trim);
+      dfr.position.set(dx, by + 0.5, lz + 1.1);
+      for (const m of [dm, droof, dsnow, dfr]) { m.castShadow = true; g.add(m); }
+      g.add(dw);
+    }
+  }
+
+  // Attached garage wing with two doors (suburban houses).
+  const garageTargets = [];
+  if (def.garage) {
+    const side = def.garage, gw = 5.2, gd = Math.min(d, 5.6), gh = 2.9, go = 0.4;
+    const gx = side * (w / 2 + gw / 2), gz = (d - gd) / 2;
+    const wing = new THREE.Mesh(worldUV(new THREE.BoxGeometry(gw, gh, gd), gw, gh, gd, 1.6), wallMat);
+    wing.position.set(gx, gh / 2, gz);
+    wing.castShadow = wing.receiveShadow = true;
+    g.add(wing);
+    surfaces.push(wing);
+    const grh = gd * 0.3, gHalfD = gd / 2 + go, gL = Math.hypot(gHalfD, grh) + 0.05, ga = Math.atan2(grh, gHalfD);
+    for (const sz of [1, -1]) {
+      const sl = new THREE.Mesh(worldUV(new THREE.BoxGeometry(gw + go, 0.2, gL), gw + go, 0.2, gL, 1.4), mats.roof);
+      sl.position.set(gx + side * go / 2, gh + grh / 2 + 0.1, gz + (sz * gHalfD) / 2);
+      sl.rotation.x = sz * ga;
+      const sn = new THREE.Mesh(new THREE.BoxGeometry(gw + go - 0.1, 0.2, gL - 0.1), mats.roofSnow);
+      sn.position.set(gx + side * go / 2, gh + grh / 2 + 0.1 + Math.cos(ga) * 0.2, gz + (sz * gHalfD) / 2 + sz * Math.sin(ga) * 0.2);
+      sn.rotation.x = sz * ga;
+      for (const m of [sl, sn]) { m.castShadow = m.receiveShadow = true; g.add(m); surfaces.push(m); }
+    }
+    const gtri = new THREE.Shape();
+    gtri.moveTo(-gd / 2, 0); gtri.lineTo(gd / 2, 0); gtri.lineTo(0, grh); gtri.closePath();
+    const gg = new THREE.Mesh(new THREE.ShapeGeometry(gtri).rotateY(side * Math.PI / 2), wallMat);
+    gg.position.set(gx + side * gw / 2, gh, gz);
+    g.add(gg);
+    const doorMat = new THREE.MeshLambertMaterial({ color: 0x5a6a8a, map: tx.planks });
+    for (const k of [-1, 1]) {
+      const gdoor = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 2.2), doorMat);
+      gdoor.position.set(gx + k * 1.2, 1.1, gz + gd / 2 + 0.02);
+      g.add(gdoor);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.35, 0.05), mats.trim);
+      fr.position.set(gx + k * 1.2, 1.15, gz + gd / 2 + 0.01);
+      g.add(fr);
+    }
+    const drive = new THREE.Mesh(new THREE.PlaneGeometry(gw, 4).rotateX(-Math.PI / 2), mats.path);
+    drive.position.set(gx, 0.02, gz + gd / 2 + 2);
+    g.add(drive);
+    const cs = Math.cos(rot), sn2 = Math.sin(rot);
+    colliders.push({ type: 'box', x: x + gx * cs + gz * sn2, z: z - gx * sn2 + gz * cs, rot, hw: gw / 2 + 0.05, hd: gd / 2 + 0.1, top: gh, roof: { type: 'gable', E: gw / 2 + go, halfD: gHalfD, h: gh + 0.45, rh: grh } });
+    const ey = gh + 0.06, ez = gz + gHalfD + 0.06, xo = gx + side * (gw / 2 + go + 0.06), xi = gx - side * (gw / 2);
+    garageTargets.push([V(xi, ey, ez), V(xo, ey, ez)], [V(xo, ey, ez), V(xo, gh + grh + 0.22, gz)]);
+  }
+
   // Icicles under every eave (and the porch roof).
   {
     const ice = [];
@@ -699,7 +765,7 @@ function buildHouse(def, ctx) {
     [V(xE, yE, zE), V(xE, ridge, 0)],
     [V(xE, ridge, 0), V(xE, yE, -zE)],
   ];
-  localTargets.push(...porchTargets);
+  localTargets.push(...porchTargets, ...garageTargets);
   g.updateMatrixWorld(true);
   const segments = localTargets.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
   for (const s of localSpots) {
@@ -713,6 +779,179 @@ function buildHouse(def, ctx) {
 
   const lm = new Landmark({ name: def.name ?? 'Cabin', segments, threshold: 0.5, reward: def.reward ?? 5 });
 
+  let k = 0;
+  animators.push((dt, t) => {
+    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
+    winMat.emissiveIntensity = k * (2.4 + 0.15 * Math.sin(t * 4 + x));
+    glow.material.opacity = k * 0.45;
+  });
+  return lm;
+}
+
+
+// ---------------------------------------------------------------------------
+// Townhouse (old-town street, like the PC game): tall and narrow with a
+// steep gable facing the street, a round attic window, shutters, colourful
+// siding with white trim, a chimney, and optionally a shopfront with a
+// striped awning and sign on the ground floor.
+// ---------------------------------------------------------------------------
+function buildTownhouse(def, ctx) {
+  const { root, surfaces, animators, colliders, windowSpots, mats } = ctx;
+  const { x, z, w = 6, d = 6.5, color = 0xd9b45a } = def;
+  const h = (def.h ?? 3) + 3.2; // two full storeys
+  const rot = def.face ? Math.atan2(def.face[0] - x, def.face[1] - z) : def.rot ?? 0;
+  const o = 0.35, rh = w * 0.5, E = w / 2 + o, halfD = d / 2 + o;
+  const tx = textures();
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  root.add(g);
+  const V = (px, py, pz) => new THREE.Vector3(px, py, pz);
+  const roofAt = (lx) => h + 0.42 + rh * (1 - Math.abs(lx) / E);
+  (ctx.houseInfo ??= []).push({ name: def.name, x, z, rot, w, d, h, E, halfD, rh, roofAt: (lx) => roofAt(lx) });
+  colliders.push({ type: 'box', x, z, rot, hw: w / 2 + 0.1, hd: d / 2 + 0.1, top: h, roof: { type: 'gableZ', E, halfD, h: h + 0.42, rh } });
+
+  const siding = new THREE.Color(color).lerp(new THREE.Color(0x9a9aa8), 0.15);
+  const wallMat = new THREE.MeshLambertMaterial({ color: siding, map: tx.planks, side: THREE.DoubleSide });
+  const trim = mats.trim;
+  const add = (m, surf = true) => { m.castShadow = m.receiveShadow = true; g.add(m); if (surf) surfaces.push(m); return m; };
+  const body = add(new THREE.Mesh(worldUV(new THREE.BoxGeometry(w, h, d), w, h, d, 1.6), wallMat));
+  body.position.y = h / 2;
+  add(new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.4, d + 0.1), mats.stone)).position.y = 0.2;
+  // Corner boards + a floor band.
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const cb = add(new THREE.Mesh(new THREE.BoxGeometry(0.16, h, 0.16), trim), false);
+    cb.position.set(sx * (w / 2), h / 2, sz * (d / 2));
+  }
+  const band = add(new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.14, d + 0.12), trim), false);
+  band.position.y = 3.15;
+
+  // Steep gable roof, ridge running front-to-back, with a thick snow blanket.
+  const L = Math.hypot(E, rh) + 0.05, a = Math.atan2(rh, E);
+  for (const sx of [1, -1]) {
+    const slope = add(new THREE.Mesh(worldUV(new THREE.BoxGeometry(L, 0.2, d + 2 * o), L, 0.2, d + 2 * o, 1.4), mats.roof));
+    slope.position.set((sx * E) / 2, h + rh / 2 + 0.1, 0);
+    slope.rotation.z = -sx * a;
+    const snow = add(new THREE.Mesh(new THREE.BoxGeometry(L - 0.1, 0.2, d + 2 * o - 0.1), mats.roofSnow));
+    snow.position.set((sx * E) / 2 + sx * Math.sin(a) * 0.2, h + rh / 2 + 0.1 + Math.cos(a) * 0.2, 0);
+    snow.rotation.z = -sx * a;
+    const fascia = add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.28, d + 2 * o + 0.02), mats.fascia), false);
+    fascia.position.set(sx * (E + 0.02), h + 0.02, 0);
+  }
+  // Gable walls front + back, trimmed with barge boards.
+  const tri = new THREE.Shape();
+  tri.moveTo(-w / 2, 0); tri.lineTo(w / 2, 0); tri.lineTo(0, rh); tri.closePath();
+  for (const sz of [1, -1]) {
+    const gable = add(new THREE.Mesh(new THREE.ShapeGeometry(tri), wallMat));
+    gable.position.set(0, h, sz * (d / 2 + 0.005));
+    if (sz < 0) gable.rotation.y = Math.PI;
+    for (const sx of [1, -1]) {
+      const bb = add(new THREE.Mesh(new THREE.BoxGeometry(L, 0.16, 0.1), trim), false);
+      bb.position.set((sx * E) / 2, h + rh / 2 + 0.02, sz * (halfD + 0.02));
+      bb.rotation.z = -sx * a;
+    }
+  }
+  // Chimney at the back.
+  const chim = add(new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.2, 0.75), new THREE.MeshLambertMaterial({ color: 0x8a3e32, map: tx.bricks })));
+  chim.position.set(w * 0.22, h + rh * 0.55 + 0.6, -d * 0.3);
+  const ccap = add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.9), mats.roofSnow), false);
+  ccap.position.set(chim.position.x, chim.position.y + 1.15, chim.position.z);
+
+  // Windows (glow once lit), shutters, round attic window.
+  const winMat = new THREE.MeshLambertMaterial({ color: 0x20253a, emissive: 0xffa94d, emissiveIntensity: 0 });
+  const shutter = new THREE.MeshLambertMaterial({ color: def.shutter ?? 0x2f4a3a });
+  const winRow = (y, n, ww = 0.9, wh = 1.3) => {
+    for (let i = 0; i < n; i++) {
+      const px = -w / 2 + (w / (n + 1)) * (i + 1);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), winMat);
+      pane.position.set(px, y, d / 2 + 0.01);
+      g.add(pane);
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.18, wh + 0.18, 0.05), trim);
+      fr.position.set(px, y, d / 2 + 0.005);
+      g.add(fr);
+      pane.position.z += 0.03;
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(0.05, wh, 0.04), trim);
+      mull.position.set(px, y, d / 2 + 0.05);
+      g.add(mull);
+      for (const sx of [-1, 1]) {
+        const sh = new THREE.Mesh(new THREE.BoxGeometry(0.34, wh + 0.05, 0.05), shutter);
+        sh.position.set(px + sx * (ww / 2 + 0.3), y, d / 2 + 0.04);
+        g.add(sh);
+      }
+      const sill = add(new THREE.Mesh(new THREE.BoxGeometry(ww + 0.3, 0.07, 0.22), mats.roofSnow));
+      sill.position.set(px, y - wh / 2 - 0.08, d / 2 + 0.1);
+      windowSpots.push({ pos: V(px, y - wh / 2 - 0.03, d / 2 + 0.2).applyMatrix4(g.updateMatrixWorld(true) || g.matrixWorld), normal: V(0, 0, 1).transformDirection(g.matrixWorld) });
+    }
+  };
+  winRow(4.75, Math.max(2, Math.round(w / 2.4)));
+  const attic = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), winMat);
+  attic.position.set(0, h + rh * 0.42, d / 2 + 0.03);
+  g.add(attic);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.08, 6, 24), trim);
+  ring.position.set(0, h + rh * 0.42, d / 2 + 0.04);
+  g.add(ring);
+
+  // Ground floor: shopfront with awning + sign, or a front door and window.
+  const doorX = def.shop ? w * 0.28 : -w * 0.22;
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.1), mats.door);
+  door.position.set(doorX, 1.25, d / 2 + 0.02);
+  g.add(door);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.08), trim);
+  lintel.position.set(doorX, 2.35, d / 2 + 0.04);
+  g.add(lintel);
+  const step = add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 0.6), mats.roofSnow));
+  step.position.set(doorX, 0.1, d / 2 + 0.3);
+  const targets = [];
+  if (def.shop) {
+    const sw = w * 0.42, sx0 = -w * 0.18;
+    const disp = new THREE.Mesh(new THREE.PlaneGeometry(sw, 1.6), winMat);
+    disp.position.set(sx0, 1.45, d / 2 + 0.02);
+    g.add(disp);
+    const dfr = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.2, 1.8, 0.05), trim);
+    dfr.position.set(sx0, 1.45, d / 2 + 0.01);
+    g.add(dfr);
+    disp.position.z += 0.03;
+    const aw = w - 0.4, ad = 1.0;
+    for (let i = 0; i < 8; i++) {
+      const st = add(new THREE.Mesh(new THREE.BoxGeometry(aw / 8, 0.06, ad), new THREE.MeshLambertMaterial({ color: i % 2 ? 0xf4efe4 : (def.awning ?? 0xc8303c) })));
+      st.position.set(-aw / 2 + (i + 0.5) * (aw / 8), 2.75, d / 2 + ad / 2);
+      st.rotation.x = 0.35;
+    }
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.6, 0.45), new THREE.MeshLambertMaterial({ map: signTexture(def.name), emissive: 0x2a1a10, emissiveIntensity: 0.4 }));
+    sign.position.set(0, 3.45, d / 2 + 0.04);
+    g.add(sign);
+    targets.push([V(-aw / 2, 2.45, d / 2 + 1.05), V(aw / 2, 2.45, d / 2 + 1.05)]);
+  } else {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.3), winMat);
+    pane.position.set(w * 0.2, 1.6, d / 2 + 0.03);
+    g.add(pane);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.48, 0.05), trim);
+    fr.position.set(w * 0.2, 1.6, d / 2 + 0.01);
+    g.add(fr);
+  }
+  // Icicles along both side eaves.
+  {
+    const ice = [];
+    const rnd = mulberry(Math.round(x * 11 + z * 5));
+    for (const sx of [-1, 1]) for (let t = -halfD + 0.1; t < halfD - 0.1; t += 0.17 + rnd() * 0.12) if (rnd() > 0.2) ice.push([sx * (E - 0.05), t, 0.12 + rnd() * rnd() * 0.5]);
+    const icicles = new THREE.InstancedMesh(ctx.icicleGeo, mats.ice, ice.length);
+    const im = new THREE.Matrix4();
+    ice.forEach(([ix, iz, len], i) => { im.makeScale(0.05 + len * 0.08, len, 0.05 + len * 0.08).setPosition(ix, h - 0.05 - len / 2, iz); icicles.setMatrixAt(i, im); });
+    g.add(icicles);
+  }
+  const glow = groundGlow(0xffa14a, Math.max(w, d) * 2.4, 0);
+  g.add(glow);
+
+  // Strand targets: front gable edges, both side eaves (+ awning).
+  const yE = h + 0.06, xE = E + 0.08, zF = halfD + 0.06, ridge = h + rh + 0.24;
+  targets.push(
+    [V(-xE, yE, zF), V(0, ridge, zF)], [V(0, ridge, zF), V(xE, yE, zF)],
+    [V(-xE, yE, zF), V(-xE, yE, -zF)], [V(xE, yE, zF), V(xE, yE, -zF)],
+  );
+  g.updateMatrixWorld(true);
+  const segments = targets.map(([p, q]) => [p.applyMatrix4(g.matrixWorld), q.applyMatrix4(g.matrixWorld)]);
+  ctx.doors.push({ pos: V(doorX, 1.6, d / 2 + 0.03).applyMatrix4(g.matrixWorld), normal: V(0, 0, 1).transformDirection(g.matrixWorld), porch: false, deckY: 0, rot });
+  const lm = new Landmark({ name: def.name ?? 'Townhouse', segments, threshold: 0.5, reward: def.reward ?? 6 });
   let k = 0;
   animators.push((dt, t) => {
     k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
@@ -1457,9 +1696,9 @@ function trampolineByHouse([name, side = 1], ctx) {
   const cs = Math.cos(hI.rot), sn = Math.sin(hI.rot);
   const W = (lx, lz) => [hI.x + lx * cs + lz * sn, hI.z - lx * sn + lz * cs];
   const [tx, tz] = W(side * (hI.w / 2 + 2.0), 0.4);
-  const lzA = hI.halfD * 0.4;
-  const [ax, az] = W(side * (hI.w / 2 - 1.3), lzA);
-  const ay = hI.h + 0.5 + hI.rh * (1 - lzA / hI.halfD);
+  const lzA = hI.halfD * 0.4, lxA = side * (hI.w / 2 - 1.3);
+  const [ax, az] = W(lxA, lzA);
+  const ay = hI.roofAt(lxA, lzA);
   trampoline([tx, tz], ctx, new THREE.Vector3(ax, ay, az));
 }
 
@@ -1778,7 +2017,7 @@ export function buildLevel(def) {
     surfaces.push(m);
   }
 
-  for (const h of def.houses) landmarks.push(buildHouse(h, ctx));
+  for (const h of def.houses) landmarks.push(h.style === 'town' ? buildTownhouse(h, ctx) : buildHouse(h, ctx));
   if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx);
   for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs * 1.7, ctx); // big old oaks, like the PC game

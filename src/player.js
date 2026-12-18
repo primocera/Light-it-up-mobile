@@ -327,6 +327,10 @@ function roofHeight(c, x, z) {
     if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
     return r.h;
   }
+  if (r.type === 'gableZ') {
+    if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
+    return r.h + r.rh * (1 - Math.abs(lx) / r.E);
+  }
   if (r.type === 'gable') {
     if (Math.abs(lx) > r.E || Math.abs(lz) > r.halfD) return undefined;
     return r.h + r.rh * (1 - Math.abs(lz) / r.halfD);

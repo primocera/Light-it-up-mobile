@@ -19,9 +19,9 @@ const RAW_LEVELS = [
     roads: [{ x: 0, z: 4.2, w: 44, l: 3.2 }],
     houses: [
       { name: 'Birch Cabin', x: -10.5, z: -2, w: 7, d: 5, h: 3.0, color: 0x8c7f86, face: [0, 9] },
-      { name: 'Pine Lodge', stories: 2, porch: false, x: 1, z: -7.5, w: 8.5, d: 5.6, h: 3.3, color: 0x7f7a8c, face: [0, 9], reward: 8 },
+      { name: 'Pine Lodge', garage: -1, stories: 2, porch: false, x: 1, z: -7.5, w: 8.5, d: 5.6, h: 3.3, color: 0x7f7a8c, face: [0, 9], reward: 8 },
       { name: 'Fox Cabin', x: 11.5, z: -1.5, w: 6.6, d: 5, h: 2.9, color: 0x8f8070, face: [0, 9] },
-      { name: 'Maple Cabin', stories: 2, x: -8, z: 13.5, w: 6.5, d: 5, h: 3.0, color: 0x86808c, face: [-8, 4] },
+      { name: 'Maple Cabin', garage: 1, stories: 2, x: -8, z: 13.5, w: 6.5, d: 5, h: 3.0, color: 0x86808c, face: [-8, 4] },
       { name: 'Hare Cottage', x: 14, z: 13, w: 6, d: 4.6, h: 2.9, color: 0x8a7c78, face: [14, 4] },
     ],
     // Trampolines throw you high enough to land on the roofs.
@@ -50,7 +50,7 @@ const RAW_LEVELS = [
       { name: 'Brook House', stories: 2, x: 5, z: -8, w: 8, d: 5.4, h: 3.2, color: 0x8a7f74, face: [5, 0] },
       { name: 'Snowdrop Cabin', x: -6, z: 7.5, w: 6.5, d: 5, h: 2.9, color: 0x7d8090, face: [-6, 0] },
       { name: 'Otter Lodge', stories: 2, porch: false, x: 9.5, z: 7.5, w: 7.4, d: 5.2, h: 3.1, color: 0x8d8478, face: [9.5, 0], reward: 8 },
-      { name: 'Heron House', stories: 2, x: 17, z: -8, w: 6.5, d: 5, h: 3.0, color: 0x80828e, face: [17, 0] },
+      { name: 'Heron House', garage: -1, stories: 2, x: 17, z: -8, w: 6.5, d: 5, h: 3.0, color: 0x80828e, face: [17, 0] },
       { name: 'Pike Cabin', x: -17, z: 8, w: 6, d: 4.6, h: 2.9, color: 0x8c8274, face: [-17, 0] },
     ],
     // Trampolines throw you high enough to land on the roofs.
@@ -82,7 +82,7 @@ const RAW_LEVELS = [
       { name: 'Juniper Cabin', style: 'chalet', x: 8.1, z: -11.1, w: 6, d: 4.6, h: 3.0, color: 0x88807a, face: [0, -3] },
       { name: 'Wren Cabin', style: 'chalet', x: 11.5, z: -3, w: 6, d: 4.6, h: 2.9, color: 0x7c7f8c, face: [0, -3] },
       { name: 'Aspen Cabin', style: 'chalet', x: -10, z: 11.5, w: 6, d: 4.6, h: 2.9, color: 0x8a7f86, face: [0, 11.5] },
-      { name: 'Fern Cottage', stories: 2, porch: false, x: 12, z: 13, w: 6, d: 4.6, h: 2.9, color: 0x7f868a, face: [0, 13] },
+      { name: 'Fern Cottage', garage: 1, stories: 2, porch: false, x: 12, z: 13, w: 6, d: 4.6, h: 2.9, color: 0x7f868a, face: [0, 13] },
     ],
     // Trampolines throw you high enough to land on the roofs.
     trampolines: [['Holly Cabin', -1], ['Wren Cabin', 1]],
@@ -112,10 +112,10 @@ const RAW_LEVELS = [
     houses: [
       { name: 'Corner Inn', stories: 2, porch: false, x: -10, z: -9.5, w: 7.5, d: 5.4, h: 3.3, color: 0x8a7a72, face: [0, 0], reward: 8 },
       { name: 'Old Mill', x: 10, z: -9.5, w: 7, d: 5.2, h: 3.2, color: 0x7d7a88, face: [0, 0] },
-      { name: 'Toy Shop', style: 'shop', awning: 0xc8303c, x: -10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8c8086, face: [0, 0] },
-      { name: 'Cocoa Café', style: 'shop', awning: 0x8a4a2a, x: 10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0x8a8174, face: [0, 0] },
+      { name: 'Toy Shop', style: 'town', shop: true, awning: 0xc8303c, shutter: 0x2f4a3a, x: -10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0xe0b860, face: [0, 0] },
+      { name: 'Cocoa Café', style: 'town', shop: true, awning: 0x8a4a2a, shutter: 0x6a3a2a, x: 10, z: 9.5, w: 6.5, d: 5, h: 3.0, color: 0xb8483a, face: [0, 0] },
       { name: 'Chapel', x: 0, z: -17.5, w: 7, d: 5, h: 3.4, color: 0x8e8a90, face: [0, 0], reward: 8 },
-      { name: 'Bakery', style: 'shop', awning: 0xd88a2a, stories: 2, porch: false, x: 19.5, z: 5.5, w: 6.5, d: 5, h: 3.0, color: 0x8c7c70, face: [0, 0] },
+      { name: 'Bakery', style: 'town', shop: true, awning: 0xd88a2a, shutter: 0x2f3f6a, stories: 2, porch: false, x: 19.5, z: 5.5, w: 6.5, d: 5, h: 3.0, color: 0xe8dcc0, face: [0, 0] },
     ],
     // Trampolines throw you high enough to land on the roofs.
     trampolines: [['Corner Inn', -1], ['Cocoa Café', 1]],
@@ -139,11 +139,11 @@ const RAW_LEVELS = [
     roads: [{ x: 0, z: 0, w: 50, l: 3.6 }],
     bigTree: { name: 'Market Tree', x: 0, z: 8.5, H: 7, R: 2.4 },
     houses: [
-      { name: 'Bookshop', style: 'shop', awning: 0x2f5aa8, stories: 2, porch: false, x: -11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x857c8e, face: [-11, 0] },
+      { name: 'Bookshop', style: 'town', shop: true, awning: 0x2f5aa8, shutter: 0x2f3f6a, stories: 2, porch: false, x: -11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x4f8f8a, face: [-11, 0] },
       { name: 'Town Hall', stories: 2, porch: false, x: 0, z: -8.5, w: 9, d: 5.8, h: 3.5, color: 0x8c8278, face: [0, 0], reward: 10 },
       { name: 'Florist', style: 'shop', awning: 0xd85a8a, x: 11, z: -7.5, w: 7, d: 5, h: 3.0, color: 0x8e7f84, face: [11, 0] },
-      { name: 'Candle Shop', style: 'shop', awning: 0xd88a2a, x: -11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x8a8070, face: [-11.5, 0] },
-      { name: 'Clockmaker', style: 'shop', awning: 0x2f7a5a, stories: 2, porch: false, x: 11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0x7c8090, face: [11.5, 0] },
+      { name: 'Candle Shop', style: 'town', shop: true, awning: 0xd88a2a, shutter: 0x6a2a2a, x: -11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0xc8584a, face: [-11.5, 0] },
+      { name: 'Clockmaker', style: 'town', shop: true, awning: 0x2f7a5a, shutter: 0x2f4a3a, stories: 2, porch: false, x: 11.5, z: 8, w: 7, d: 5, h: 2.9, color: 0xe0b860, face: [11.5, 0] },
       { name: 'Post Office', style: 'shop', awning: 0xc8303c, stories: 2, porch: false, x: 19.5, z: -8, w: 6.5, d: 5, h: 3.1, color: 0x88808a, face: [19.5, 0] },
       { name: 'Tailor', style: 'shop', awning: 0x6a3a8a, x: 19.5, z: 9, w: 6, d: 4.6, h: 2.9, color: 0x8a8478, face: [19.5, 0] },
     ],
