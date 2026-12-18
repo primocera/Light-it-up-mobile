@@ -71,6 +71,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 uniform float uBoost;
+uniform float uIce;
 varying vec3 vColor;
 varying vec3 vN;
 varying vec3 vV;
@@ -84,15 +85,20 @@ void main() {
   float core = pow(ndv, 3.0);
   vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
   if (vDrip > 0.5) {
-    // Icicle light: clear cold ice. Dim glassy body, crisp bright facet edges,
-    // a drop of light sliding down, and a sparkle at the sharp tip.
     float d = (vAlong - (vPh * 1.4 - 0.2)) * 5.0;
     float band = exp(-d * d);
-    float rim = pow(1.0 - ndv, 2.2);
-    vec3 icy = mix(vColor, vec3(0.85, 0.95, 1.0) * length(vColor) * 0.6, 0.35);
-    glass = icy * uBoost * (0.16 + 0.16 * (1.0 - vAlong) + 0.8 * band)
-          + icy * uBoost * rim * 0.75
-          + vec3(0.75, 0.9, 1.0) * uBoost * (pow(1.0 - ndv, 5.0) * 0.45 + smoothstep(0.86, 1.0, vAlong) * 0.35);
+    if (uIce > 0.5) {
+      // Piercing ice: dim clear body, crisp bright facet edges, a drop of
+      // light sliding down, sparkle at the sharp tip.
+      float rim = pow(1.0 - ndv, 2.2);
+      vec3 icy = mix(vColor, vec3(0.85, 0.95, 1.0) * length(vColor) * 0.6, 0.35);
+      glass = icy * uBoost * (0.16 + 0.16 * (1.0 - vAlong) + 0.8 * band)
+            + icy * uBoost * rim * 0.75
+            + vec3(0.75, 0.9, 1.0) * uBoost * (pow(1.0 - ndv, 5.0) * 0.45 + smoothstep(0.86, 1.0, vAlong) * 0.35);
+    } else {
+      // Glowing icicle lights: saturated colour with a drop of light running down.
+      glass = vColor * uBoost * (0.22 + 0.22 * (1.0 - vAlong) + 0.75 * band) + vec3(0.25) * band * uBoost * 0.15;
+    }
   }
   vec3 sock = vec3(0.02, 0.02, 0.025);
   gl_FragColor = vec4(mix(glass, sock, vSock), 1.0);
@@ -124,7 +130,7 @@ void main() {
 }`;
 
 // Bulb shapes: [width, length] multipliers on the C7 teardrop.
-const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3], icicle: [0.8, 1.7] };
+const SHAPES = { c7: [1, 1], mini: [0.8, 0.5], led: [0.75, 0.7], globe: [1.15, 0.62], drop: [0.85, 1.3], icicle: [1.0, 4], ice: [0.8, 1.7] };
 
 /** Faceted C9 bulb like the PC game's: black socket at the top (y=0), a fat
  *  shoulder and a cone tapering to a point (to y≈-2.45). Flat facets catch light. */
@@ -249,7 +255,7 @@ export class StrandSystem {
     this.onSettle = null;
 
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uBoost: { value: 2.6 }, uLen: { value: 2.45 } },
+      uniforms: { uTime: { value: 0 }, uBoost: { value: 2.6 }, uLen: { value: 2.45 }, uIce: { value: 0 } },
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
@@ -261,7 +267,7 @@ export class StrandSystem {
     // Icicle lights get their own sharp ice geometry and an ice shader.
     const iceCap = Math.floor(capacity / 3);
     this.iceMaterial = new THREE.ShaderMaterial({
-      uniforms: { uTime: this.material.uniforms.uTime, uBoost: this.material.uniforms.uBoost, uLen: { value: 4.6 } },
+      uniforms: { uTime: this.material.uniforms.uTime, uBoost: this.material.uniforms.uBoost, uLen: { value: 4.6 }, uIce: { value: 1 } },
       vertexShader: VERT, fragmentShader: FRAG,
     });
     this.iceMesh = new THREE.InstancedMesh(iceGeometry(), this.iceMaterial, iceCap);
@@ -704,12 +710,13 @@ export class StrandSystem {
       const s = st.bulb * 0.42; // bulb radius; the teardrop is ~2.3x that long
       const [sw, sl] = SHAPES[st.shape ?? 'c7'];
       const mode = FX[st.fx ?? 'steady'];
-      const rods = st.shape === 'icicle';
+      const rods = st.shape === 'ice'; // sharp ice geometry, own mesh
+      const varied = rods || st.shape === 'icicle';
       for (let i = 0; i < n; i++) {
         sec.rope.at((i + 0.5) / n, _p);
-        const drops = st.icicle && !rods ? 1 + ((base + i) * 7 + 3) % 3 : 0;
+        const drops = st.icicle && !varied ? 1 + ((base + i) * 7 + 3) % 3 : 0;
         // Icicle lights hang in uneven lengths, like real ones.
-        const len = rods ? sl * (0.6 + (((base + i) * 37) % 11) / 11 * 0.8) : sl;
+        const len = varied ? sl * (0.6 + (((base + i) * 37) % 11) / 11 * 0.8) : sl;
         for (let d = 0; d <= drops; d++) {
           if (rods ? ki >= this.iceCap : k >= this.capacity) return;
           const M = rods ? im : m, C = rods ? ic : c, F = rods ? this.iceFx : this.fx, idx = rods ? ki : k;
