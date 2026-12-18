@@ -1663,18 +1663,10 @@ function zonePlaza(def, ctx, landmarks) {
   const colors = [0xc8303c, 0x2f7a5a, 0x2f5aa8, 0xd88a2a];
   const SR = def.stallRing ?? 13;
   [30, 150, 210, 330].forEach((deg, i) => landmarks.push(stall(ctx, Math.cos(deg * Math.PI / 180) * SR, Math.sin(deg * Math.PI / 180) * SR, -deg * Math.PI / 180 - Math.PI / 2, colors[i], `Market Stall ${i + 1}`)));
-  // Benches.
+  // Benches round the square.
   for (const deg of [60, 120, 240, 300]) {
-    const a = deg * Math.PI / 180, x = Math.cos(a) * 9.4, z = Math.sin(a) * 9.4;
-    const b = new THREE.Group();
-    b.position.set(x, 0, z);
-    b.rotation.y = -a + Math.PI / 2;
-    const w = VM(0x6a4a32), m = VM(0x2b2d3c);
-    boxIn(b, 1.8, 0.08, 0.5, w, 0, 0.48, 0);
-    boxIn(b, 1.8, 0.4, 0.06, w, 0, 0.75, -0.24);
-    boxIn(b, 1.7, 0.07, 0.42, ctx.mats.roofSnow, 0, 0.55, 0);
-    for (const sx of [-0.8, 0.8]) boxIn(b, 0.06, 0.48, 0.5, m, sx, 0.24, 0);
-    ctx.root.add(b);
+    const a = deg * Math.PI / 180;
+    bench(ctx, Math.cos(a) * 9.4, Math.sin(a) * 9.4, -a + Math.PI / 2);
   }
   const g = def.gazebo;
   if (g) landmarks.push(gazebo(ctx, g[0], g[1]));
@@ -1735,6 +1727,21 @@ function penguin(ctx, x, z, face = 0) {
     segs.push([p(i), p(i + 1)]);
   }
   return new Landmark({ name: 'Penguin Statue', segments: segs, threshold: 0.45, snapRadius: 0.6, reward: 6, kind: 'statue', weight: 0.5 });
+}
+
+/** Wooden park bench with snow on the seat. rot: the way it faces (local +z). */
+function bench(ctx, x, z, rot = 0) {
+  const b = new THREE.Group();
+  b.position.set(x, 0, z);
+  b.rotation.y = rot;
+  const w = VM(0x6a4a32), m = VM(0x2b2d3c);
+  boxIn(b, 1.8, 0.08, 0.5, w, 0, 0.48, 0);
+  boxIn(b, 1.8, 0.4, 0.06, w, 0, 0.75, -0.24);
+  boxIn(b, 1.7, 0.07, 0.42, ctx.mats.roofSnow, 0, 0.55, 0);
+  boxIn(b, 1.7, 0.05, 0.08, ctx.mats.roofSnow, 0, 0.97, -0.24);
+  for (const sx of [-0.8, 0.8]) boxIn(b, 0.06, 0.48, 0.5, m, sx, 0.24, 0);
+  ctx.root.add(b);
+  ctx.colliders.push({ type: 'box', x, z, rot, hw: 0.95, hd: 0.3, top: 0.58 });
 }
 
 /** Striped market stall with a counter; its canopy edge takes lights. */
@@ -2248,6 +2255,7 @@ export function buildLevel(def) {
   for (const [bx, bz, bs = 1] of def.bareTrees ?? []) bareTree(bx, bz, bs * 1.7, ctx); // big old oaks, like the PC game
   (def.lamps ?? []).forEach(([lx, lz], i) => landmarks.push(lampPost(lx, lz, ctx, i)));
   (def.cars ?? []).forEach((c, i) => landmarks.push(buildCar(c, ctx, i)));
+  for (const [bx, bz, br] of def.benches ?? []) bench(ctx, bx, bz, br);
   for (const t of def.trampolines ?? []) (typeof t[0] === 'string' ? trampolineByHouse(t, ctx) : trampoline(t, ctx));
   // The snowcat works the longest road.
   const mainRoad = [...(def.roads ?? [])].sort((a, b) => Math.max(b.w, b.l) - Math.max(a.w, a.l))[0];
