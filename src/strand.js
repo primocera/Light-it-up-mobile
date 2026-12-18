@@ -302,6 +302,7 @@ export class StrandSystem {
     this.halos.renderOrder = 2;
     scene.add(this.halos);
     this.falling = []; // cut sections dropping to the snow before they vanish
+    this.obstacles = [];
 
     this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.042, worldUnits: true }); // thick cable, like the PC game
     this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.11, worldUnits: true });
@@ -336,6 +337,18 @@ export class StrandSystem {
   }
 
   setBoost(v) { this.material.uniforms.uBoost.value = v; }
+
+  /** Shapes ropes can't pass through: {t:'cone',x,z,y0,y1,r0} | {t:'sphere',x,y,z,r}. */
+  setObstacles(list) { this.obstacles = list ?? []; }
+
+  _nearObstacles(rope) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const p of rope.pos) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    return this.obstacles.filter((o) => {
+      const r = o.t === 'cone' ? o.r0 : o.r;
+      return o.x + r > x0 - 1 && o.x - r < x1 + 1 && o.z + r > z0 - 1 && o.z - r < z1 + 1;
+    });
+  }
 
   get busy() { return !!this.flying; }
 
@@ -669,7 +682,15 @@ export class StrandSystem {
     if (f) live.push(f.sec);
     for (const s of this.placed) if (!s.settled) live.push(s);
     for (const s of this.falling) live.push(s);
-    for (let k = 0; k < steps; k++) for (const s of live) s.rope.step(STEP);
+    // Ropes drape over trees, bushes and igloo domes instead of passing through.
+    const obs = this.obstacles;
+    for (const s of live) s._obs = obs.length ? this._nearObstacles(s.rope) : null;
+    for (let k = 0; k < steps; k++) {
+      for (const s of live) {
+        s.rope.step(STEP);
+        if (s._obs?.length) collideRope(s.rope, s._obs);
+      }
+    }
     for (const s of live) this._writeLine(s);
 
     for (const s of this.placed) {
@@ -771,6 +792,33 @@ export class StrandSystem {
     }
     if (this.tail) out.push({ pos: this.tail.rope.at(0.5, new THREE.Vector3()), colors: this.tail.style.colors, n: 6 });
     return out;
+  }
+}
+
+/** Push free rope points out of obstacles (a small margin so bulbs sit on the surface). */
+function collideRope(rope, obs) {
+  const { pos, prev, pin, n } = rope;
+  for (let i = 0; i <= n; i++) {
+    if (pin[i]) continue;
+    const p = pos[i];
+    for (const o of obs) {
+      if (o.t === 'sphere') {
+        const dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z;
+        const d2 = dx * dx + dy * dy + dz * dz, R = o.r + 0.08;
+        if (d2 < R * R && d2 > 1e-6) {
+          const d = Math.sqrt(d2), k = R / d;
+          p.set(o.x + dx * k, o.y + dy * k, o.z + dz * k);
+          prev[i].lerp(p, 0.5); // soak up speed so it rests on the surface
+        }
+      } else if (p.y > o.y0 && p.y < o.y1) {
+        const r = o.r0 * (1 - (p.y - o.y0) / (o.y1 - o.y0)) + 0.1;
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
+        if (d < r) {
+          if (d < 1e-4) { p.x += r; } else { p.x = o.x + (dx / d) * r; p.z = o.z + (dz / d) * r; }
+          prev[i].lerp(p, 0.5);
+        }
+      }
+    }
   }
 }
 

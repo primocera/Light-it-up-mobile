@@ -340,6 +340,7 @@ function buildBushes(spots, ctx) {
     sc.set(s, s * (0.95 + ((i * 13) % 7) / 30), s);
     mesh.setMatrixAt(i, m4.compose(p.set(x, 0, z), q, sc));
     ctx.colliders.push({ type: 'circle', x, z, r: 0.42 * s, top: 0.95 * s });
+    ctx.ropeObstacles.push({ t: 'sphere', x, y: 0.42 * s, z, r: 0.5 * s });
   });
   mesh.castShadow = mesh.receiveShadow = true;
   ctx.root.add(mesh);
@@ -1037,6 +1038,7 @@ function buildTownhouse(def, ctx) {
 function buildBigTree(def, ctx) {
   const { root, surfaces, animators, colliders, mats } = ctx;
   const { x, z, H = 7.5, R = 2.6 } = def;
+  ctx.ropeObstacles.push({ t: 'cone', x, z, y0: 0.3, y1: H * 1.02, r0: R * 1.28 });
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   root.add(g);
@@ -2324,7 +2326,7 @@ function batchStatic(root) {
 export function buildLevel(def) {
   const mats = makeMats();
   const ctx = {
-    root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [],
+    root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [], ropeObstacles: [],
     env: { night: 0 }, // main sets env.night each frame (0 dusk .. 1 night)
     mats, pineGeo: pineGeometry(3), bareGeo: bareTreeGeometry(5),
     icicleGeo: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI),
@@ -2510,6 +2512,6 @@ export function buildLevel(def) {
 
   return {
     root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
-    merchant, guide, doors: ctx.doors, coins, env: ctx.env,
+    merchant, guide, doors: ctx.doors, coins, env: ctx.env, ropeObstacles: ctx.ropeObstacles,
   };
 }

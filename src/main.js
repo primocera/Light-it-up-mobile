@@ -157,6 +157,7 @@ function loadLevel(i) {
   scene.add(level.root);
   player.colliders = level.colliders;
   player.surfaces = level.surfaces;
+  strands.setObstacles(level.ropeObstacles);
   // Floating coins: skip ones already collected; lift any that would sit inside a roof.
   const taken = new Set(save.coinsTaken?.[i] ?? []);
   for (const c of level.coins) {
