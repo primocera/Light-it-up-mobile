@@ -17,7 +17,7 @@ const MULTI = [0xff2418, 0xff7a14, 0x22ff48, 0x18d8ff, 0xffd014, 0x2a58ff];
 // backdrop colour, `hill` the disk the wire arcs over in the icon.
 export const ITEMS = [
   // Mini lights, one colour each
-  { id: 'warm', kind: 'strand', name: 'Warm White', desc: 'Cosy golden glow.', cost: 10, bg: '#2c2433', hill: '#6b4a2e', style: { fx: 'breathe', colors: WARM, bulb: 0.135, spacing: 0.42 } },
+  { id: 'warm', kind: 'strand', name: 'Warm White', desc: 'Soft golden glow, like candlelight.', cost: 10, bg: '#2c2433', hill: '#6b4a2e', style: { fx: 'steady', colors: [0xffc04a, 0xffcf6a, 0xffb83c], bulb: 0.11, spacing: 0.3, golden: true } },
   { id: 'blue', kind: 'strand', name: 'Blue', desc: 'Icy winter blue.', cost: 10, bg: '#1d2a5c', hill: '#2f5fd0', style: { fx: 'twinkle', colors: [0x4fa8ff, 0x6fc0ff], bulb: 0.135, spacing: 0.42 } },
   { id: 'cool', kind: 'strand', name: 'Cool White', desc: 'Crisp, bright white.', cost: 10, bg: '#9fb4c8', hill: '#5f7d99', style: { fx: 'sparkle', shape: 'led', colors: [0xeaf4ff, 0xffffff], bulb: 0.1, spacing: 0.32 } },
   { id: 'green', kind: 'strand', name: 'Green', desc: 'Evergreen sparkle.', cost: 10, bg: '#1f2350', hill: '#3a3aa0', style: { fx: 'steady', colors: [0x3bff6b, 0x5fff8a], bulb: 0.135, spacing: 0.42 } },
