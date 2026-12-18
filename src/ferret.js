@@ -10,8 +10,8 @@ import { hdr } from './util.js';
 // ---------------------------------------------------------------------------
 
 const BASE_C = {
-  coat: 0x3b3f48,
-  coatDark: 0x2c2f37,
+  coat: 0x3f4f3e, // dark green coat like the desktop game
+  coatDark: 0x2f3c2f,
   fur: 0xc98a4e,
   furDark: 0x7a4a2a,
   cream: 0xf1dcc0,
@@ -262,6 +262,12 @@ export class Ferret {
   /** World position of the right paw (where the live strand leaves). */
   handWorld(out) {
     return this.armR.paw.getWorldPosition(out);
+  }
+
+  /** Bottom of the coil on his side, where the loose end of the lights hangs from. */
+  coilWorld(out) {
+    out.set(0, -0.16, 0.05);
+    return this.coil.localToWorld(out);
   }
 
   /**

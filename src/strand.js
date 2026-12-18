@@ -500,6 +500,37 @@ export class StrandSystem {
     return true;
   }
 
+  /**
+   * The loose end of the lights hanging from the coil he carries: a short
+   * rope pinned at the coil that swings as he moves and drags on the snow.
+   */
+  updateCarry(dt, anchor, style) {
+    if (!style) {
+      if (this.carry) { this._remove(this.carry); this.carry = null; }
+      return;
+    }
+    if (!this.carry || this.carry.style !== style) {
+      if (this.carry) this._remove(this.carry);
+      const n = 14, len = 1.8;
+      const end = anchor.clone().add(new THREE.Vector3(0, -0.4, 0.2));
+      const rope = new Rope(n, anchor, end, len);
+      rope.pin[0] = 1;
+      this.carry = this._section(rope, style);
+      this.carryAcc = 0;
+    }
+    const r = this.carry.rope;
+    r.pos[0].copy(anchor);
+    r.prev[0].copy(anchor);
+    this.carryAcc = Math.min((this.carryAcc ?? 0) + dt, 0.1);
+    while (this.carryAcc >= STEP) {
+      this.carryAcc -= STEP;
+      r.step(STEP);
+      // Snow friction: the part lying on the ground drags rather than slides.
+      for (let i = 1; i <= r.n; i++) if (r.pos[i].y < 0.07) { r.prev[i].x += (r.pos[i].x - r.prev[i].x) * 0.35; r.prev[i].z += (r.pos[i].z - r.prev[i].z) * 0.35; }
+    }
+    this._writeLine(this.carry);
+  }
+
   /** Compact save data for every hung span. */
   serialize() {
     const r = (v) => Math.round(v * 1000) / 1000;
@@ -769,6 +800,7 @@ export class StrandSystem {
     const live = this.flying?.sec ?? null;
     if (live) put(live, this._bulbsFor(live.rope.length(), live.style), this.colorCursor);
     if (this.tail) put(this.tail, this._bulbsFor(this.tail.rope.length(), this.tail.style), this.colorCursor);
+    if (this.carry) put(this.carry, this._bulbsFor(this.carry.rope.length(), this.carry.style), 3);
     this.mesh.count = k;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;

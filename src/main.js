@@ -123,6 +123,7 @@ let lastHolding = null;
 let pendingToss = null;
 const projectiles = [];
 const _hand = new THREE.Vector3();
+const _coil = new THREE.Vector3();
 
 const selected = () => ITEM_BY_ID[save.selected];
 function persist() { writeSave(save); }
@@ -1040,6 +1041,12 @@ function frame() {
     if (pendingToss.t <= 0) releaseToss();
   }
   strands.update(dt, player.handWorld(_hand));
+  {
+    // Loose end of the lights hanging off his coil, swinging and trailing behind.
+    const held = selected();
+    const show = held.kind === 'strand' && !player.hidden && !player.firstPerson && !insideShop;
+    strands.updateCarry(dt, player.coilWorld(_coil), show ? held.style : null);
+  }
   updateSpill(dt);
   updateSparkle(dt);
   updateCoins(dt);

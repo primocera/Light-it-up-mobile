@@ -142,6 +142,8 @@ export class Player {
 
   handWorld(out) { return this.model.handWorld(out); }
 
+  coilWorld(out) { return this.model.coilWorld(out); }
+
   setHeld(def) { this.model.setHeld(def); }
 
   update(dt, move) {
