@@ -170,17 +170,36 @@ function textures() {
         }
       }
     }),
-    // Soft snow noise for the ground and rocks.
+    // Fresh snow: almost flat white with a very fine grain and tiny glints
+    // (no blotches), so big areas read as clean powder.
     snow: mk(256, 256, (g, w, h) => {
       g.fillStyle = '#ffffff';
       g.fillRect(0, 0, w, h);
-      for (let k = 0; k < 900; k++) {
-        const v = 225 + rnd() * 30;
-        g.fillStyle = `rgba(${v - 12},${v - 8},${v},0.35)`;
-        g.beginPath();
-        g.arc(rnd() * w, rnd() * h, 2 + rnd() * 10, 0, Math.PI * 2);
-        g.fill();
+      const img = g.getImageData(0, 0, w, h), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = 246 + rnd() * 9;
+        d[i] = n - 3; d[i + 1] = n - 2; d[i + 2] = n;
       }
+      g.putImageData(img, 0, 0);
+      g.fillStyle = 'rgba(200,206,235,0.08)';
+      for (let k = 0; k < 60; k++) { g.beginPath(); g.arc(rnd() * w, rnd() * h, 6 + rnd() * 14, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#ffffff';
+      for (let k = 0; k < 140; k++) g.fillRect(rnd() * w, rnd() * h, 1, 1);
+    }),
+    // Packed road snow: smooth, slightly darker, with two soft tyre tracks
+    // running along the road (u = along the road, v = across it).
+    road: mk(256, 256, (g, w, h) => {
+      g.fillStyle = '#f2f3fb';
+      g.fillRect(0, 0, w, h);
+      const img = g.getImageData(0, 0, w, h), d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const y = (i / 4 / w) | 0;
+        const tr = (c) => Math.exp(-(((y / h) - c) ** 2) / 0.0018);
+        const track = Math.max(tr(0.3), tr(0.7));
+        const n = 240 + rnd() * 10 - track * 26;
+        d[i] = n - 5; d[i + 1] = n - 4; d[i + 2] = n;
+      }
+      g.putImageData(img, 0, 0);
     }),
   };
   return TEX;
@@ -331,7 +350,7 @@ function makeMats() {
   const tx = textures();
   return {
     snow: new THREE.MeshLambertMaterial({ color: 0xf0f1ff, map: tx.snow }),
-    path: new THREE.MeshLambertMaterial({ color: 0xb4b9d6, map: tx.snow }),
+    path: new THREE.MeshLambertMaterial({ color: 0xd9dcf0, map: tx.road }),
     roof: new THREE.MeshLambertMaterial({ color: 0xe2e5f5, map: tx.shingles }),
     roofSnow: new THREE.MeshLambertMaterial({ color: 0xf4f5ff }),
     fascia: new THREE.MeshLambertMaterial({ color: 0x4a4250 }),
@@ -1223,6 +1242,44 @@ function zoneBrook(def, ctx, landmarks) {
     b.position.set(pond.position.x + Math.cos(a) * (pr + 0.5), 0.05, pond.position.z + Math.sin(a) * (pr + 0.5));
     ctx.root.add(b);
   }
+  // Wooden rink fence round the pond, with a gap to get on the ice. Its top
+  // rail is decoratable.
+  {
+    const R = pr + 1.25, posts = 20, gapAt = 14; // gap faces the lane (-z)
+    const wood = VM(0x6a4630), parts = [];
+    const segs = [];
+    const P = (k) => { const a = (k / posts) * Math.PI * 2; return new THREE.Vector3(pond.position.x + Math.cos(a) * R, 0, pond.position.z + Math.sin(a) * R); };
+    for (let k = 0; k < posts; k++) {
+      const p0 = P(k), p1 = P(k + 1);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), wood);
+      post.position.set(p0.x, 0.58, p0.z);
+      post.castShadow = true;
+      ctx.root.add(post);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.2), ctx.mats.roofSnow);
+      cap.position.set(p0.x, 1.19, p0.z);
+      ctx.root.add(cap);
+      parts.push(post);
+      if (k === gapAt) continue;
+      const mid = p0.clone().lerp(p1, 0.5), len = p0.distanceTo(p1), ang = Math.atan2(p1.z - p0.z, p1.x - p0.x);
+      for (const y of [0.5, 1.0]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.09, 0.07), wood);
+        rail.position.set(mid.x, y, mid.z);
+        rail.rotation.y = -ang;
+        rail.castShadow = true;
+        ctx.root.add(rail);
+        parts.push(rail);
+      }
+      const snowR = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 0.1), ctx.mats.roofSnow);
+      snowR.position.set(mid.x, 1.07, mid.z);
+      snowR.rotation.y = -ang;
+      ctx.root.add(snowR);
+      ctx.colliders.push({ type: 'box', x: mid.x, z: mid.z, rot: -ang, hw: len / 2, hd: 0.12, top: 1.1 });
+      segs.push([new THREE.Vector3(p0.x, 1.12, p0.z), new THREE.Vector3(p1.x, 1.12, p1.z)]);
+    }
+    ctx.surfaces.push(...parts);
+    landmarks.push(new Landmark({ name: 'Rink Fence', segments: segs, threshold: 0.45, snapRadius: 0.55, reward: 6, kind: 'fence', weight: 0.6 }));
+  }
+
   // Wooden bridge where the lane crosses the brook.
   const road = def.roads[0];
   const bx = curve.getPoint(0.55).x;
@@ -1659,10 +1716,20 @@ export function buildLevel(def) {
   const guv = groundGeo.attributes.uv;
   for (let i = 0; i < gp.count; i++) {
     gp.setY(i, groundHeight(gp.getX(i), gp.getZ(i)));
-    guv.setXY(i, guv.getX(i) * 22, guv.getY(i) * 22);
+    guv.setXY(i, guv.getX(i) * 40, guv.getY(i) * 40);
   }
   groundGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(groundGeo, mats.snow);
+  // Gentle light/shade drifts across the snowfield (no hard spots).
+  const gcol = new Float32Array(gp.count * 3);
+  for (let i = 0; i < gp.count; i++) {
+    const x = gp.getX(i), z = gp.getZ(i);
+    const v = 0.94 + 0.04 * Math.sin(x * 0.13 + z * 0.07) * Math.cos(z * 0.11 - x * 0.05) + 0.02 * Math.sin(x * 0.41 + z * 0.37);
+    gcol[i * 3] = v; gcol[i * 3 + 1] = v; gcol[i * 3 + 2] = Math.min(1, v + 0.015);
+  }
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+  const groundMat = mats.snow.clone();
+  groundMat.vertexColors = true;
+  const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   root.add(ground);
   surfaces.push(ground);
@@ -1670,7 +1737,13 @@ export function buildLevel(def) {
   for (const r of def.roads ?? []) {
     const geo = new THREE.PlaneGeometry(r.w, r.l);
     const uv = geo.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * r.w) / 9, (uv.getY(i) * r.l) / 9);
+    const alongW = r.w >= r.l;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i);
+      // Tyre tracks run along the road's long side.
+      if (alongW) uv.setXY(i, (u * r.w) / 8, v);
+      else uv.setXY(i, (v * r.l) / 8, u);
+    }
     const road = new THREE.Mesh(geo, mats.path);
     road.rotation.x = -Math.PI / 2;
     road.rotation.z = r.rot ?? 0;
