@@ -17,6 +17,8 @@ const RAW_LEVELS = [
     // Chapter 1 has no shop: Old Pip walks you through the basics.
     guide: [2.6, 9.6],
     roads: [{ x: 0, z: 4.2, w: 44, l: 3.2 }],
+    // Deep drifts only the ratrak can plow, snowing in a little coin stash behind Pine Lodge.
+    drifts: [[-1.6, -21, 1.6], [1.6, -21, 1.6], [0, -23.2, 1.6], [-2.4, -18.6, 1.3], [2.4, -18.6, 1.3]],
     houses: [
       { name: 'Birch Cabin', x: -10.5, z: -2, w: 7, d: 5, h: 3.0, color: 0x8c7f86, face: [0, 9] },
       { name: 'Pine Lodge', garage: -1, stories: 2, porch: false, x: 1, z: -7.5, w: 8.5, d: 5.6, h: 3.3, color: 0x7f7a8c, face: [0, 9], reward: 8 },
@@ -34,7 +36,7 @@ const RAW_LEVELS = [
     rocks: [[-2.6, 8.8, 1.1], [4.5, 15, 0.9], [-15, 10.5, 1.4], [20, 14, 1.1], [5.5, 1.8, 0.7], [-6.6, 1.9, 0.6], [-5.4, 0.4, 1.05], [6.0, -1.3, 0.6], [4.6, -2.4, 1.05], [7.8, 1.0, 1.0]],
     fences: [[-20, 6.2, -14.5, 6.4], [15, 6.4, 20.5, 6.2]],
     mounds: [[-9, 7.5, 1], [11, 8, 0.8], [0, 18, 1.4]],
-    coins: [[-10.5, 6.6, -2], [1, 7.4, -7.5], [11.5, 6.4, -1.5], [-5, 1, 4], [5, 1, 4], [0, 1, 7], [-12, 1, 5.5], [12, 1, 5.5], [-3, 1, -2.5], [6, 1, -3], [-16, 1, -2], [16, 1, -4]],
+    coins: [[0, 1, -20.6], [-0.6, 1, -21.4], [0.6, 1, -21.4], [-10.5, 6.6, -2], [1, 7.4, -7.5], [11.5, 6.4, -1.5], [-5, 1, 4], [5, 1, 4], [0, 1, 7], [-12, 1, 5.5], [12, 1, 5.5], [-3, 1, -2.5], [6, 1, -3], [-16, 1, -2], [16, 1, -4]],
   },
   {
     name: 'Frostbrook Lane',
@@ -198,6 +200,7 @@ function spread(L) {
   if (L.gazebo) o.gazebo = xz(L.gazebo);
   if (L.stalls) o.stalls = L.stalls.map(xz);
   if (L.benches) o.benches = L.benches.map(xz);
+  if (L.drifts) o.drifts = L.drifts.map(([x, z, r]) => [x * SPREAD, z * SPREAD, r * Math.min(SPREAD, 1.25)]);
   return o;
 }
 

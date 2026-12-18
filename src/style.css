@@ -809,3 +809,6 @@ body.touch .actions { grid-template-columns: auto auto; }
 /* Fade through black when walking through a door */
 .fade { position: absolute; inset: 0; background: #0a0814; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 7; }
 .fade.on { opacity: 1; }
+
+.drive-btn { background: linear-gradient(180deg, #ffd08a, #e8782a); }
+body.driving .drive-btn { bottom: calc(var(--pad-b) + 120px); animation: none; }

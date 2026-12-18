@@ -146,6 +146,8 @@ function loadLevel(i) {
   insideShop = false;
   snow.points.visible = true;
   player.maxCam = 4.4;
+  if (driving) { driving = false; document.body.classList.remove('driving'); driveBtn.textContent = '🚜 Drive'; }
+  player.hidden = false;
   controls.reset();
   levelIndex = i;
   townDone = !!save.completed[i];
@@ -329,7 +331,7 @@ const projHalo = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xffc27a,
 const TOSS_DELAY = 0.12; // the rope leaves the paws at the top of the flick
 
 function handleTap(x, y) {
-  if (!level || hud.modalOpen || pendingToss) return;
+  if (!level || hud.modalOpen || pendingToss || driving) return;
   const rect = canvas.getBoundingClientRect();
   ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
@@ -857,6 +859,67 @@ function updateDoorway(dt) {
   if (Math.hypot(player.pos.x - spot.x, player.pos.z - spot.z) < 0.85 && player.pos.y < 0.5) doorway(!insideShop);
 }
 
+// ---------------------------------------------------------------------------
+// Driving the ratrak: walk up, tap Drive, the critter hops out; the stick
+// drives (up/down = throttle, left/right = steer). Plow through drifts.
+// ---------------------------------------------------------------------------
+let driving = false;
+const driveBtn = document.getElementById('btn-drive');
+function setDriving(on) {
+  const rt = level?.ratrak;
+  if (!rt) return;
+  driving = on;
+  document.body.classList.toggle('driving', on);
+  driveBtn.textContent = on ? 'Get out' : '🚜 Drive';
+  if (on) {
+    strands.endChain();
+    if (rt.mode === 'auto') rt.takeOver();
+    rt.mode = 'player';
+    player.hidden = true;
+    player.maxCam = 8;
+    player.pitch = 0.35;
+    hud.toast(TOUCH ? 'Stick forward to drive, left / right to steer' : 'W/S to drive, A/D to steer', 2200);
+    if (!save.drovePlow && level.drifts.length) { save.drovePlow = true; persist(); }
+  } else {
+    rt.park();
+    player.hidden = false;
+    player.maxCam = 4.4;
+    const h = rt.heading;
+    player.spawn(rt.g.position.x + Math.sin(h) * 2.8, rt.g.position.z + Math.cos(h) * 2.8, player.yaw);
+  }
+}
+driveBtn.addEventListener('click', () => setDriving(!driving));
+let driftHint = 0;
+function updateDriving(dt) {
+  const rt = level?.ratrak;
+  if (!rt) { driveBtn.hidden = true; return; }
+  if (driving) {
+    const mv = hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector();
+    rt.drive(dt, mv, level.colliders, player.bounds - 2);
+    player.pos.set(rt.g.position.x, 0, rt.g.position.z);
+    // Camera settles in behind the ratrak.
+    let d = (rt.heading - Math.PI / 2) - player.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    player.yaw += d * Math.min(1, dt * 2.5);
+    player._apply(dt);
+    driveBtn.hidden = false;
+    return;
+  }
+  const near = player.grounded && Math.hypot(player.pos.x - rt.g.position.x, player.pos.z - rt.g.position.z) < 4.2;
+  driveBtn.hidden = !near || insideShop;
+  // Hint at the drifts the first time you bump into one.
+  driftHint -= dt;
+  if (driftHint <= 0) {
+    for (const d of level.drifts) {
+      if (d.amount > 0 && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < d.r0 + 1.2) {
+        hud.toast('Deep snow! The ratrak could plow through this.', 2200);
+        driftHint = 12;
+        break;
+      }
+    }
+  }
+}
+
 // Hazel greets you the first time you walk up to her counter.
 function updateKeeperMeet() {
   const m = level?.merchant;
@@ -869,6 +932,7 @@ function updateKeeperMeet() {
 }
 
 function doJump() {
+  if (driving) return;
   if (player.jump()) { sfx.jump(); tutEvent('jump'); }
 }
 document.getElementById('btn-jump').addEventListener('click', doJump);
@@ -964,7 +1028,8 @@ function frame() {
   elapsed += dt;
 
   const stepBefore = Math.floor(player.bobPhase / Math.PI);
-  player.update(dt, hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector());
+  if (!driving) player.update(dt, hud.modalOpen ? { x: 0, y: 0 } : controls.moveVector());
+  updateDriving(dt);
   if (Math.floor(player.bobPhase / Math.PI) !== stepBefore && player.moving > 0.3) {
     footstep();
     if (player.grounded && player.pos.y < 0.05) addFootprint();
@@ -1021,7 +1086,7 @@ save.seenIntro = true;
 renderer.setAnimationLoop(frame);
 
 if (import.meta.env.DEV) {
-  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, shopState: () => ({ insideShop, doorCd, fade: fadeEl.classList.contains("on"), modal: hud.modalOpen }), tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
+  window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, driveState: () => ({ driving, mode: level?.ratrak?.mode, rt: level?.ratrak ? [level.ratrak.g.position.x.toFixed(1), level.ratrak.g.position.z.toFixed(1)] : null, drifts: level?.drifts.map((d) => d.amount.toFixed(2)) }), shopState: () => ({ insideShop, doorCd, fade: fadeEl.classList.contains("on"), modal: hud.modalOpen }), tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
   const nq = new URLSearchParams(location.search).get('night');
   if (nq !== null) atmosphere.setNight(+nq);
 }

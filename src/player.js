@@ -299,7 +299,7 @@ export class Player {
     cam.rotation.set(-this.pitch, this.yaw, 0);
 
     // Fade the ferret out if the camera gets right on top of it.
-    const near = this.camDist < 1.2;
+    const near = this.camDist < 1.2 || this.hidden; // hidden: sitting in a vehicle
     if (near !== this._near) {
       this._near = near;
       this.ferret.visible = !near;

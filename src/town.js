@@ -1305,12 +1305,20 @@ function ratrak(road, ctx, kind = 'ratrak') {
   spray.frustumCulled = false;
   ctx.root.add(spray);
 
-  const collider = { type: 'box', x: 0, z: 0, rot: 0, hw: 2.3, hd: 1.4, top: 2.35 };
+  const collider = { type: 'box', x: 0, z: 0, rot: 0, hw: 2.3, hd: 1.4, top: 2.35, vehicle: true };
   ctx.colliders.push(collider);
+  // A critter drives it (until you take over).
+  const drv = new Ferret({ colors: { coat: 0xd8a02a, coatDark: 0xb8801a, fur: 0x8a6a4a, collar: 0xf1ece4 } });
+  drv.group.position.set(0.35, 1.0, 0);
+  drv.group.rotation.y = -Math.PI / 2;
+  drv.group.scale.setScalar(0.8);
+  g.add(drv.group);
+  ctx.animators.push((dt) => drv.update(dt, 0, 0));
   const half = len / 2 - 4;
   const lane = ((long ? road.l : road.w) / 2) * 0.35; // drives a little off-centre
   let u = -half, dir = 1, turn = 0, heading = 0;
   const rr = road.rot ?? 0, cr = Math.cos(rr), srr = Math.sin(rr);
+  const rt = { g, collider, mode: 'auto', speed: 0, get heading() { return heading; } };
   const place = () => {
     const lx = long ? u : dir * lane, lz = long ? dir * lane : u;
     g.position.set(road.x + lx * cr + lz * srr, 0, road.z - lx * srr + lz * cr);
@@ -1321,24 +1329,81 @@ function ratrak(road, ctx, kind = 'ratrak') {
   };
   place();
   const fwd = new THREE.Vector3();
-  ctx.animators.push((dt, t) => {
-    if (turn !== 0) {
-      // Three-point-ish turn at the end of the road.
-      const step = Math.min(Math.abs(turn), dt * 1.4);
-      turn -= Math.sign(turn) * step;
-      if (Math.abs(turn) < 1e-3) turn = 0;
-    } else {
-      u += dir * dt * 2.6;
-      if (Math.abs(u) > half) { u = Math.sign(u) * half; dir = -dir; turn = Math.PI; }
+  /** You take over: the driver hops out and stands beside it. */
+  rt.takeOver = () => {
+    rt.mode = 'player';
+    g.remove(drv.group);
+    const sx = Math.sin(heading), cx = Math.cos(heading);
+    drv.group.position.set(g.position.x - sx * 0 + Math.sin(heading) * 2.6, 0, g.position.z + Math.cos(heading) * 2.6);
+    drv.group.rotation.y = heading + Math.PI;
+    drv.group.scale.setScalar(0.9);
+    ctx.root.add(drv.group);
+    void sx; void cx;
+  };
+  rt.park = () => { rt.mode = 'parked'; rt.speed = 0; };
+  /** Player driving: tank-style (move.y throttle, move.x steer). Plows drifts. */
+  rt.drive = (dt, move, colliders, bounds) => {
+    rt.speed += ((move.y > 0 ? 6.5 : 3.2) * move.y - rt.speed) * Math.min(1, dt * 1.8);
+    heading -= move.x * 1.5 * dt * (rt.speed < -0.2 ? -1 : 1);
+    fwd.set(Math.cos(heading), 0, -Math.sin(heading));
+    const nx = g.position.x + fwd.x * rt.speed * dt, nz = g.position.z + fwd.z * rt.speed * dt;
+    // Bump into houses, trees, cars...; roll over low stuff (bushes, benches, kerbs).
+    let px = nx, pz = nz;
+    for (const c of colliders) {
+      if (c === collider || (c.top !== undefined && c.top < 1.2) || c.noblock || c.r === 0) continue;
+      if (c.type === 'circle') {
+        const dx = px - c.x, dz = pz - c.z, d = Math.hypot(dx, dz), min = c.r + 1.9;
+        if (d < min && d > 1e-4) { px = c.x + (dx / d) * min; pz = c.z + (dz / d) * min; rt.speed *= 0.6; }
+      } else {
+        const cs = Math.cos(c.rot), sn = Math.sin(c.rot), dx = px - c.x, dz = pz - c.z;
+        let lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+        const hw = c.hw + 1.7, hd = c.hd + 1.7;
+        if (Math.abs(lx) < hw && Math.abs(lz) < hd) {
+          if (hw - Math.abs(lx) < hd - Math.abs(lz)) lx = Math.sign(lx || 1) * hw; else lz = Math.sign(lz || 1) * hd;
+          px = c.x + lx * cs + lz * sn; pz = c.z - lx * sn + lz * cs; rt.speed *= 0.6;
+        }
+      }
     }
-    place();
+    const rr2 = Math.hypot(px, pz);
+    if (rr2 > bounds) { px *= bounds / rr2; pz *= bounds / rr2; }
+    g.position.set(px, 0, pz);
+    g.rotation.y = heading;
+    collider.x = px; collider.z = pz; collider.rot = heading;
+    // Plow: the blade eats into any snowdrift in front of it.
+    const bx = px + fwd.x * 2.7, bz = pz + fwd.z * 2.7;
+    for (const d of ctx.drifts ?? []) {
+      if (d.amount <= 0 || Math.abs(rt.speed) < 0.4) continue;
+      if (Math.hypot(bx - d.x, bz - d.z) < d.r0 * d.amount + 0.9) {
+        d.amount = Math.max(0, d.amount - dt * 0.55);
+        d.mesh.scale.set(d.r0 * 1.15 * d.amount + 0.01, 1.4 * d.amount + 0.01, d.r0 * 1.15 * d.amount + 0.01);
+        d.collider.r = d.amount > 0.18 ? d.r0 * d.amount : 0;
+        if (d.amount === 0) { d.mesh.visible = false; rt.onCleared?.(d); }
+        rt.plowing = 0.3;
+      }
+    }
+  };
+  ctx.animators.push((dt, t) => {
+    if (rt.mode === 'auto') {
+      if (turn !== 0) {
+        // Three-point-ish turn at the end of the road.
+        const step = Math.min(Math.abs(turn), dt * 1.4);
+        turn -= Math.sign(turn) * step;
+        if (Math.abs(turn) < 1e-3) turn = 0;
+      } else {
+        u += dir * dt * 2.6;
+        if (Math.abs(u) > half) { u = Math.sign(u) * half; dir = -dir; turn = Math.PI; }
+      }
+      place();
+    }
+    rt.plowing = Math.max(0, (rt.plowing ?? 0) - dt);
     bcn.rotation.y = t * 6;
     halo.material.opacity = 0.2 + 0.15 * Math.max(0, Math.sin(t * 12));
     // Spray.
+    const spraying = rt.mode === 'auto' ? turn === 0 : Math.abs(rt.speed) > 0.6 || rt.plowing > 0;
     fwd.set(Math.cos(heading), 0, -Math.sin(heading));
     for (let i = 0; i < N; i++) {
       life[i] -= dt;
-      if (life[i] <= 0 && turn === 0) {
+      if (life[i] <= 0 && spraying) {
         life[i] = 0.5 + Math.random() * 0.4;
         const side = Math.random() < 0.5 ? -1 : 1;
         sp[i * 3] = g.position.x + fwd.x * 2.3 - fwd.z * side * 1.4;
@@ -1354,6 +1419,7 @@ function ratrak(road, ctx, kind = 'ratrak') {
     }
     spray.geometry.attributes.position.needsUpdate = true;
   });
+  ctx.ratrak = rt;
   return g;
 }
 
@@ -1875,6 +1941,22 @@ function gazebo(ctx, x, z) {
 function zoneMarket(def, ctx, landmarks) {
   const colors = [0xc8303c, 0x2f7a5a, 0x2f5aa8, 0xd88a2a];
   (def.stalls ?? []).forEach(([x, z, r], i) => landmarks.push(stall(ctx, x, z, r, colors[i % 4], `Market Stall ${i + 1}`)));
+}
+
+/** Deep snowdrifts you can't climb: plow them away with the ratrak. */
+function buildDrifts(list, ctx) {
+  ctx.drifts = list.map(([x, z, r]) => {
+    const m = new THREE.Mesh(ctx.bushGeo, ctx.mats.snow);
+    m.scale.set(r * 1.15, 1.4, r * 1.15);
+    m.position.set(x, 0, z);
+    m.castShadow = m.receiveShadow = true;
+    m.userData.dynamic = true;
+    ctx.root.add(m);
+    ctx.surfaces.push(m);
+    const collider = { type: 'circle', x, z, r };
+    ctx.colliders.push(collider);
+    return { x, z, r0: r, amount: 1, mesh: m, collider };
+  });
 }
 
 /** Backyard trampoline: land on it and it throws you up high enough to reach the roofs. */
@@ -2437,6 +2519,7 @@ export function buildLevel(def) {
   if (def.zone === 'plaza') zonePlaza(def, ctx, landmarks);
   if (def.zone === 'market') zoneMarket(def, ctx, landmarks);
   const coins = buildCoins(def.coins ?? [], ctx);
+  buildDrifts(def.drifts ?? [], ctx);
   (def.rocks ?? []).forEach(([rx, rz, rs = 1], i) => rock(rx, rz, rs, ctx, i * 17 + 3));
   for (const f of def.fences ?? []) fence(f, ctx);
   forestRing(ctx, def);
@@ -2513,5 +2596,6 @@ export function buildLevel(def) {
   return {
     root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
     merchant, guide, doors: ctx.doors, coins, env: ctx.env, ropeObstacles: ctx.ropeObstacles,
+    get ratrak() { return ctx.ratrak ?? null; }, drifts: ctx.drifts ?? [],
   };
 }
