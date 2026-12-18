@@ -901,6 +901,26 @@ function buildTownhouse(def, ctx) {
   g.add(lintel);
   const step = add(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.2, 0.6), mats.roofSnow));
   step.position.set(doorX, 0.1, d / 2 + 0.3);
+  // Wall lantern beside the door, lit after dark.
+  {
+    const lanMat = new THREE.MeshLambertMaterial({ color: 0x3a3040, emissive: 0xffb15a, emissiveIntensity: 0 });
+    const lan = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.22), lanMat);
+    lan.position.set(doorX + 0.85, 2.15, d / 2 + 0.2);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.16, 4), mats.metal);
+    cap.position.set(doorX + 0.85, 2.4, d / 2 + 0.2);
+    cap.rotation.y = Math.PI / 4;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.22), mats.metal);
+    arm.position.set(doorX + 0.85, 2.28, d / 2 + 0.1);
+    g.add(lan, cap, arm);
+    const pool = groundGlow(0xffb15a, 3.2, 0);
+    pool.position.set(doorX + 0.85, 0.03, d / 2 + 1.0);
+    g.add(pool);
+    animators.push((dt, t) => {
+      const n = THREE.MathUtils.smoothstep(ctx.env.night, 0.2, 0.55);
+      lanMat.emissiveIntensity = n * (1.8 + 0.08 * Math.sin(t * 6 + x));
+      pool.material.opacity = n * 0.45;
+    });
+  }
   const targets = [];
   if (def.shop) {
     const sw = w * 0.42, sx0 = -w * 0.18;
@@ -1079,9 +1099,11 @@ function lampPost(x, z, ctx, i) {
   const lm = new Landmark({ name: `Lamp Post ${i + 1}`, segments, threshold: 0.45, snapRadius: 0.5, reward: 2, kind: 'lamp', weight: 0.25 });
   let k = 0;
   ctx.animators.push((dt, t) => {
-    k += ((lm.lit ? 1 : 0) - k) * Math.min(1, dt * 2.5);
+    // Street lamps come on by themselves as night falls; wrapping one in lights makes it glow brighter.
+    const dusk = THREE.MathUtils.smoothstep(ctx.env.night, 0.2, 0.55) * 0.8;
+    k += (Math.max(lm.lit ? 1 : 0, dusk) - k) * Math.min(1, dt * 2.5);
     glass.emissiveIntensity = k * (2.2 + 0.1 * Math.sin(t * 5 + x));
-    glow.material.opacity = k * 0.5;
+    glow.material.opacity = k * 0.55;
   });
   return lm;
 }
@@ -1611,6 +1633,62 @@ function zonePlaza(def, ctx, landmarks) {
   }
   const g = def.gazebo;
   if (g) landmarks.push(gazebo(ctx, g[0], g[1]));
+  // Penguin statue by the Town Tree.
+  landmarks.push(penguin(ctx, 5.2, 4.0, -0.6));
+}
+
+/** A snowy penguin statue (like the PC game's) you can wrap in lights. */
+function penguin(ctx, x, z, face = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = face;
+  const white = VM(0xf2f0ec), black = VM(0x22242e), orange = VM(0xe8892a), red = VM(0xc23b3b);
+  const S = 1.0;
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 0.45, 12), VM(0x8a8a9a));
+  plinth.position.y = 0.22;
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 16), black);
+  body.scale.set(1, 1.45, 0.95);
+  body.position.y = 1.25;
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 16), white);
+  belly.scale.set(0.95, 1.35, 0.8);
+  belly.position.set(0, 1.2, 0.14);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 18, 14), black);
+  head.position.set(0, 2.18, 0.02);
+  const face2 = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), white);
+  face2.scale.set(1, 0.9, 0.7);
+  face2.position.set(0, 2.15, 0.2);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 8), orange);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 2.1, 0.45);
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 8, 20), red);
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 1.9;
+  const snowCap = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), ctx.mats.roofSnow);
+  snowCap.position.y = 2.28;
+  g.add(plinth, body, belly, head, face2, beak, scarf, snowCap);
+  for (const sx of [-1, 1]) {
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), black);
+    fl.scale.set(0.5, 1.8, 0.9);
+    fl.position.set(sx * 0.62, 1.3, 0);
+    fl.rotation.z = sx * 0.3;
+    const ft = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), orange);
+    ft.scale.set(1, 0.4, 1.5);
+    ft.position.set(sx * 0.22, 0.5, 0.22);
+    g.add(fl, ft);
+  }
+  g.scale.setScalar(S);
+  g.traverse((o) => { o.castShadow = true; });
+  ctx.root.add(g);
+  ctx.surfaces.push(body, belly, head, plinth);
+  ctx.colliders.push({ type: 'circle', x, z, r: 0.85, top: 0.45 });
+  // Spiral of targets winding round the body, like wrapping lights round it.
+  const segs = [];
+  const N = 18;
+  for (let i = 0; i < N; i++) {
+    const p = (k) => { const t = k / N, a = t * Math.PI * 6, r = 0.66 - t * 0.18; return new THREE.Vector3(x + Math.cos(a) * r, 0.65 + t * 1.6, z + Math.sin(a) * r); };
+    segs.push([p(i), p(i + 1)]);
+  }
+  return new Landmark({ name: 'Penguin Statue', segments: segs, threshold: 0.45, snapRadius: 0.6, reward: 6, kind: 'statue', weight: 0.5 });
 }
 
 /** Striped market stall with a counter; its canopy edge takes lights. */
@@ -1942,6 +2020,7 @@ export function buildLevel(def) {
   const mats = makeMats();
   const ctx = {
     root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [],
+    env: { night: 0 }, // main sets env.night each frame (0 dusk .. 1 night)
     mats, pineGeo: pineGeometry(3), bareGeo: bareTreeGeometry(5),
     icicleGeo: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI),
     bushGeo: new THREE.IcosahedronGeometry(1, 1),
@@ -2105,6 +2184,6 @@ export function buildLevel(def) {
 
   return {
     root, surfaces, landmarks, colliders: ctx.colliders, snap, snapRay, nearestWindow, update, def,
-    merchant, guide, doors: ctx.doors, coins,
+    merchant, guide, doors: ctx.doors, coins, env: ctx.env,
   };
 }

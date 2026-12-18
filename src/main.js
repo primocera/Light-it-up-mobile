@@ -919,6 +919,7 @@ function frame() {
   updateProjectiles(dt);
   updateMerchantProximity();
   placer.update(dt, elapsed);
+  if (level) level.env.night = atmosphere.night;
   level?.update(dt, elapsed);
   snow.update(dt, elapsed, player.pos);
   atmosphere.update?.(dt, elapsed, player.pos);

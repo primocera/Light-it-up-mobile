@@ -14,10 +14,12 @@ const DUSK = {
   hemiSky: 0x7282f4, hemiGround: 0x5054b8, hemi: 0.9, sun: 0xfff0e0, sunI: 1.8, fill: 0x8a8cff, fillI: 0.3,
   mtn: 0xb6b6e2, cap: 0xc8c7ec, exposure: 1.1,
 };
+// Night like the PC game's town square: a glowing purple-magenta sky, soft
+// violet mist and lavender-pink snow (lamps and lights do the rest).
 const NIGHT = {
-  top: 0x090c26, mid: 0x1c2358, horizon: 0x40427e, fog: 0x2a2f62, fogDensity: 0.02,
-  hemiSky: 0x5a68c0, hemiGround: 0x22264e, hemi: 0.7, sun: 0x9fb0f0, sunI: 0.36, fill: 0x5d52a8, fillI: 0.18,
-  mtn: 0x252a5c, cap: 0x3f4584, exposure: 1.18,
+  top: 0x3a2466, mid: 0x7a4aa6, horizon: 0xb680c8, fog: 0x8a64aa, fogDensity: 0.022,
+  hemiSky: 0xa080d8, hemiGround: 0x4a3070, hemi: 0.62, sun: 0xc0a8f0, sunI: 0.28, fill: 0x8a5ab8, fillI: 0.2,
+  mtn: 0x5a3a8a, cap: 0x8a6ab0, exposure: 1.12,
 };
 const SUN_DIR = new THREE.Vector3(-0.66, 0.38, 0.5).normalize(); // low sun: long shadows
 const MOON_DIR = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
@@ -74,7 +76,7 @@ export function addSky(scene) {
           float r = hash(cell);
           float show = smoothstep(r * 0.9, r * 0.9 + 0.1, uNight);
           float star = step(0.972, r) * smoothstep(0.42, 0.0, length(fract(p) - 0.5)) * show;
-          c += vec3(0.9, 0.92, 1.0) * star * (0.45 + 0.55 * hash(cell + 7.0)) * smoothstep(0.1, 0.5, h);
+          c += vec3(0.9, 0.92, 1.0) * star * (0.25 + 0.35 * hash(cell + 7.0)) * smoothstep(0.25, 0.7, h);
           // Moon + halo.
           float m = dot(d, moonDir);
           float moon = smoothstep(0.2, 0.7, uNight);
