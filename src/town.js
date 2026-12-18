@@ -394,7 +394,8 @@ function makeMats() {
   const tx = textures();
   return {
     snow: new THREE.MeshLambertMaterial({ color: 0xf0f1ff, map: tx.snow }),
-    path: new THREE.MeshLambertMaterial({ color: 0xd9dcf0, map: tx.road }),
+    path: new THREE.MeshLambertMaterial({ color: 0xa4a6c4, map: tx.road }), // cleared street, darker than the snow
+    kerb: new THREE.MeshLambertMaterial({ color: 0x8a8ca4 }),
     roof: new THREE.MeshLambertMaterial({ color: 0xe2e5f5, map: tx.shingles }),
     roofSnow: new THREE.MeshLambertMaterial({ color: 0xf4f5ff }),
     fascia: new THREE.MeshLambertMaterial({ color: 0x4a4250 }),
@@ -1146,7 +1147,7 @@ function lampPost(x, z, ctx, i) {
     const a0 = (k / 6) * Math.PI * 2, a1 = ((k + 1) / 6) * Math.PI * 2;
     segments.push([V(Math.cos(a0) * 0.24, 3.0, Math.sin(a0) * 0.24), V(Math.cos(a1) * 0.24, 3.0, Math.sin(a1) * 0.24)]);
   }
-  const lm = new Landmark({ name: `Lamp Post ${i + 1}`, segments, threshold: 0.45, snapRadius: 0.5, reward: 2, kind: 'lamp', weight: 0.25 });
+  const lm = new Landmark({ name: `Lamp Post ${i + 1}`, segments, threshold: 0.4, snapRadius: 0.55, reward: 2, kind: 'lamp', weight: 0.25 });
   let k = 0;
   ctx.animators.push((dt, t) => {
     // Street lamps come on by themselves as night falls; wrapping one in lights makes it glow brighter.
@@ -2372,8 +2373,25 @@ export function buildLevel(def) {
     road.position.set(r.x, 0.015, r.z);
     road.receiveShadow = true;
     root.add(road);
+    // Stone kerbs along both edges so the street reads clearly against the snow.
+    {
+      const longR = r.w >= r.l, lenR = longR ? r.w : r.l, halfR = (longR ? r.l : r.w) / 2;
+      const c0 = Math.cos(r.rot ?? 0), s0 = Math.sin(r.rot ?? 0);
+      for (const side of [-1, 1]) {
+        const k = new THREE.Mesh(new THREE.BoxGeometry(longR ? lenR : 0.32, 0.16, longR ? 0.32 : lenR), mats.kerb);
+        const lx = longR ? 0 : side * (halfR + 0.1), lz = longR ? side * (halfR + 0.1) : 0;
+        k.position.set(r.x + lx * c0 + lz * s0, 0.08, r.z - lx * s0 + lz * c0);
+        k.rotation.y = r.rot ?? 0;
+        k.receiveShadow = true;
+        root.add(k);
+        const ks = new THREE.Mesh(new THREE.BoxGeometry(longR ? lenR : 0.34, 0.05, longR ? 0.34 : lenR), mats.roofSnow);
+        ks.position.set(k.position.x, 0.18, k.position.z);
+        ks.rotation.y = r.rot ?? 0;
+        root.add(ks);
+      }
+    }
     // Plowed snow banks along both edges of the road.
-    const long = r.w >= r.l, len = long ? r.w : r.l, half = (long ? r.l : r.w) / 2 + 0.25;
+    const long = r.w >= r.l, len = long ? r.w : r.l, half = (long ? r.l : r.w) / 2 + 0.6;
     const bankRnd = mulberry(Math.round(r.x * 7 + r.z * 13 + len));
     for (const side of [-1, 1]) {
       for (let t = -len / 2 + 1; t < len / 2 - 1; t += 2.2 + bankRnd() * 1.4) {

@@ -235,6 +235,13 @@ export const sfx = {
   tension(t) { tone(420 + t * 520, 0.06, { type: 'triangle', gain: 0.03 }); burst({ type: 'bandpass', freq: 3000, q: 4, gain: 0.015, dur: 0.04 }); },
   snip() { burst({ type: 'highpass', freq: 3500, gain: 0.09, attack: 0.002, dur: 0.05 }); burst({ type: 'highpass', freq: 4200, gain: 0.07, attack: 0.002, dur: 0.05, when: 0.07 }); buzz(15); },
   boing() { tone(160, 0.35, { type: 'sine', gain: 0.11, slideTo: 480 }); tone(320, 0.28, { type: 'triangle', gain: 0.035, slideTo: 880, when: 0.02 }); buzz(18); },
+  // Soft twinkle when you're near lights you've hung.
+  sparkle(k = 1) {
+    const notes = [2637, 3136, 3520, 3951, 4186];
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) {
+      bell(notes[Math.floor(Math.random() * notes.length)], { gain: 0.011 * k, when: i * (0.07 + Math.random() * 0.08), dur: 0.9, wet: 0.8 });
+    }
+  },
   tap() { bell(1568, { gain: 0.02, dur: 0.2, wet: 0.1 }); },
   denied() { tone(190, 0.18, { type: 'triangle', gain: 0.05 }); buzz(30); },
   undo() { burst({ type: 'bandpass', freq: 800, sweepTo: 300, gain: 0.06, dur: 0.18 }); },

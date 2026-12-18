@@ -361,7 +361,7 @@ function handleTap(x, y) {
   if (def.kind === 'strand') {
     if (strands.busy) return;
     const target = level.snap(hit.point) ?? level.snapRay(raycaster.ray, hit.distance) ?? hit.point.clone().addScaledVector(normal, 0.05);
-    if (_hand.distanceTo(target) > 13) {
+    if (_hand.distanceTo(target) > 15) {
       sfx.denied();
       hud.toast('Too far to throw — walk closer', 1400);
       return;
@@ -695,6 +695,17 @@ function trySlash(path) {
   return false;
 }
 
+// Twinkly sparkle sound when you're near lights you've hung.
+let sparkleT = 2;
+function updateSparkle(dt) {
+  sparkleT -= dt;
+  if (sparkleT > 0 || !level || insideShop) return;
+  sparkleT = 2.2 + Math.random() * 2.8;
+  let near = Infinity;
+  for (const sec of strands.placed) near = Math.min(near, sec.a.distanceTo(player.pos), sec.b.distanceTo(player.pos));
+  if (near < 14) sfx.sparkle(1 - near / 16);
+}
+
 // Colour spill from the strands and lit lamps nearest the player.
 const _glowSrc = [];
 function updateSpill(dt) {
@@ -964,6 +975,7 @@ function frame() {
   }
   strands.update(dt, player.handWorld(_hand));
   updateSpill(dt);
+  updateSparkle(dt);
   updateCoins(dt);
   updateTutorial(dt);
   updateDoorway(dt);

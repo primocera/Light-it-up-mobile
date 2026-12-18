@@ -18,8 +18,8 @@ const DAMP = 0.991;
 const STEP = 1 / 120;
 const ITER = 16;
 const TAIL_SEGS = 28;
-export const MAX_THROW = 13; // paw → target
-export const MAX_SPAN = 9; // hook → hook
+export const MAX_THROW = 15; // paw → target
+export const MAX_SPAN = 14; // hook → hook (long enough to string lamp post to lamp post)
 const MAX_TAIL = 18; // walk further than this from the last hook and the strand drops
 
 // Every light type has its own personality (style.fx): breathing warm whites,
