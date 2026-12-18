@@ -12,7 +12,7 @@ const RAW_LEVELS = [
     name: 'Pinewood Hollow',
     zone: 'hollow',
     subtitle: 'Light up the 5 cabins in the hollow',
-    goal: 0.7,
+    goal: 0.68,
     spawn: [0, 12, 0],
     // Chapter 1 has no shop: Old Pip walks you through the basics.
     guide: [2.6, 9.6],
@@ -40,7 +40,7 @@ const RAW_LEVELS = [
     name: 'Frostbrook Lane',
     zone: 'brook', // frozen brook, wooden bridge, skating pond
     subtitle: 'Light up the 6 cabins along the lane',
-    goal: 0.72,
+    goal: 0.7,
     spawn: [-19, 0, -Math.PI / 2],
     // Hazel the shopkeeper sells lights from the porch of her house.
     shopHouse: 'Brook House',
@@ -68,7 +68,7 @@ const RAW_LEVELS = [
     name: 'Snowberry Ridge',
     zone: 'ridge', // steep chalets, snowmobile
     subtitle: 'Light up the 7 cabins around the ridge',
-    goal: 0.74,
+    goal: 0.72,
     spawn: [0, 13, 0],
     shopHouse: 'Wren Cabin',
     roads: [
@@ -100,7 +100,7 @@ const RAW_LEVELS = [
     zone: 'plaza', // cobbled plaza, market stalls, gazebo
     gazebo: [-15.8, -6.2],
     subtitle: 'Light 6 buildings and the Town Tree',
-    goal: 0.76,
+    goal: 0.74,
     spawn: [0, 17, 0],
     shopHouse: 'Toy Shop',
     roads: [
@@ -133,7 +133,7 @@ const RAW_LEVELS = [
     zone: 'market', // brick storefronts, stalls
     stalls: [[-4.6, 4.0, Math.PI], [4.6, 4.0, Math.PI], [-4.8, -3.9, 0]],
     subtitle: 'Light 7 shops and the Market Tree',
-    goal: 0.78,
+    goal: 0.76,
     spawn: [-21, 0, -Math.PI / 2],
     shopHouse: 'Candle Shop',
     roads: [{ x: 0, z: 0, w: 50, l: 3.6 }],

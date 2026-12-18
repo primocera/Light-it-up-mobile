@@ -175,15 +175,17 @@ function loadLevel(i) {
   decorDirty = false;
 
   hud.setLevel(def.name);
-  updateCheer(false);
+  updateCheer(!save.completed[i]);
   hud.toast(def.subtitle, 2600);
 }
 
 /** Town cheer = weighted coverage of everything you can decorate (houses count most). */
 function cheerFraction() {
+  // Each house / lamp / car counts fully once it's lit (partial progress
+  // before that), so hard-to-reach edges like back eaves can't stall the meter.
   const lms = level.landmarks;
   const w = lms.reduce((s, l) => s + l.weight, 0);
-  return lms.reduce((s, l) => s + l.coverage * l.weight, 0) / w;
+  return lms.reduce((s, l) => s + l.progress * l.weight, 0) / w;
 }
 
 function updateCheer(allowWin = true) {
