@@ -2636,9 +2636,9 @@ export function buildLevel(def) {
   for (const [bx, bz, br] of def.benches ?? []) bench(ctx, bx, bz, br);
   for (const t of def.trampolines ?? []) (typeof t[0] === 'string' ? trampolineByHouse(t, ctx) : trampoline(t, ctx));
   // The snowcat works the longest road.
-  const mainRoad = [...(def.roads ?? [])].sort((a, b) => Math.max(b.w, b.l) - Math.max(a.w, a.l))[0];
-  const zoneVehicle = { brook: null, ridge: 'snowmobile', plaza: 'plow', market: 'plow', lake: null }[def.zone] ?? 'ratrak';
-  if (zoneVehicle && mainRoad && Math.max(mainRoad.w, mainRoad.l) > 20) ratrak(mainRoad, ctx, zoneVehicle);
+  // A drivable ratrak in every map (on its own lane where there's no long road).
+  const mainRoad = def.ratrakRoad ?? [...(def.roads ?? [])].sort((a, b) => Math.max(b.w, b.l) - Math.max(a.w, a.l))[0];
+  if (mainRoad && Math.max(mainRoad.w, mainRoad.l) > 16) ratrak(mainRoad, ctx);
   if (def.zone === 'brook') zoneBrook(def, ctx, landmarks);
   if (def.zone === 'plaza') zonePlaza(def, ctx, landmarks);
   if (def.zone === 'market') zoneMarket(def, ctx, landmarks);
