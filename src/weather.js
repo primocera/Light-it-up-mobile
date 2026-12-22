@@ -9,10 +9,12 @@ import { glowTexture } from './util.js';
 // ---------------------------------------------------------------------------
 export const NIGHTFALL_SECS = 300;
 
+// Matched to the PC game's daytime-dusk shots: sunlit snow reads almost white,
+// shadows are a clear blue-violet, and the haze is a light periwinkle.
 const DUSK = {
-  top: 0x4a58c0, mid: 0x8a96e2, horizon: 0xcdc8f0, fog: 0xa9addf, fogDensity: 0.0085,
-  hemiSky: 0x7282f4, hemiGround: 0x5054b8, hemi: 0.9, sun: 0xfff0e0, sunI: 1.8, fill: 0x8a8cff, fillI: 0.3,
-  mtn: 0xb6b6e2, cap: 0xc8c7ec, exposure: 1.1,
+  top: 0x5068cc, mid: 0x98a6ec, horizon: 0xd8d8f6, fog: 0xc4c6f0, fogDensity: 0.0095,
+  hemiSky: 0x9aa2ee, hemiGround: 0x7a7cc8, hemi: 1.05, sun: 0xfff0e4, sunI: 2.3, fill: 0x9a9cf2, fillI: 0.4,
+  mtn: 0xbcc0ea, cap: 0xd6d8f4, exposure: 1.12,
 };
 // Night like the PC game's town square: a glowing purple-magenta sky, soft
 // violet mist and lavender-pink snow (lamps and lights do the rest).

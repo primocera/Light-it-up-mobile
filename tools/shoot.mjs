@@ -6,6 +6,9 @@
 //   npm run shoot -- house --lit --night 0.8
 //   npm run shoot -- house --ref refs/ref-cabin-porch.png
 //   npm run shoot -- --game                the real game on a phone screen
+//   npm run shoot -- --game --frame 1      ...standing in front of house #1
+//   npm run shoot -- house --elev 0.12 --zoom 1.3 --size 844x390   low, close, landscape
+//   npm run shoot -- porchhouse --lights multi     strung with a strand
 //   npm run shoot -- --list                list the kinds
 //
 // Output: shots/<kind>/<angle>.png plus shots/<kind>/sheet.png (all angles,
@@ -20,7 +23,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
-const optNames = new Set(['night', 'ref', 'angles', 'size']);
+const optNames = new Set(['night', 'ref', 'angles', 'size', 'frame', 'elev', 'zoom', 'lights']);
 const kinds = args.filter((a, i) => !a.startsWith('--') && !optNames.has(args[i - 1]?.slice(2)));
 const night = Number(opt('night', 0));
 const angles = opt('angles', '35,125,215,305').split(',').map(Number);
@@ -51,10 +54,11 @@ const dataUrl = (file) => {
 
 /** Lay the shots (and the reference) out in a row and screenshot that page. */
 async function sheet(browser, files, labels, out) {
-  const page = await browser.newPage({ viewport: { width: 400 * files.length, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 800, height: 700 } });
   const cells = files.map((f, i) => `<figure><img src="${dataUrl(f)}"><figcaption>${labels[i]}</figcaption></figure>`).join('');
   await page.setContent(`<style>body{margin:0;background:#111;display:flex;gap:6px;padding:6px;font:14px system-ui;color:#ddd}
-    figure{margin:0;flex:1;display:flex;flex-direction:column;align-items:center}img{max-width:100%;max-height:840px;object-fit:contain}</style>${cells}`);
+    figure{margin:0;flex:none;display:flex;flex-direction:column;align-items:center}img{height:640px;width:auto}</style>${cells}`);
+  await page.setViewportSize({ width: await page.evaluate(() => document.body.scrollWidth), height: 700 });
   await page.waitForLoadState('load');
   await page.screenshot({ path: out, fullPage: true });
   await page.close();
@@ -72,7 +76,7 @@ try {
   if (flag('game')) {
     const dir = join(ROOT, 'shots', 'game');
     mkdirSync(dir, { recursive: true });
-    await page.goto(`${server.url}/?night=${night}`);
+    await page.goto(`${server.url}/?night=${night}${opt('frame') ? `&frame=${opt('frame')}` : ''}`);
     await page.waitForTimeout(6000);
     const file = join(dir, `phone-night${night}.png`);
     await page.screenshot({ path: file });
@@ -92,6 +96,9 @@ try {
       for (const a of angles) {
         const q = new URLSearchParams({ kind: k, angle: a, night, shot: 1 });
         if (flag('lit')) q.set('lit', 1);
+        if (opt('elev')) q.set('elev', opt('elev'));
+        if (opt('zoom')) q.set('zoom', opt('zoom'));
+        if (opt('lights')) q.set('lights', opt('lights'));
         await page.goto(`${server.url}/preview.html?${q}`);
         await page.waitForFunction(() => window.__ready, null, { timeout: 60000 });
         const file = join(dir, `${a}${flag('lit') ? '-lit' : ''}.png`);

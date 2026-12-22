@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundGlow, glowTexture } from './util.js';
 import { Ferret } from './ferret.js';
+import { buildPorchHouse } from './porchhouse.js';
 
 // ---------------------------------------------------------------------------
 // Landmark: something the player lights up (a cabin, the Town Tree...).
@@ -292,7 +293,7 @@ function pineGeometry(seed = 1) {
     green.computeVertexNormals();
     green.rotateY(rnd() * Math.PI);
     green.translate(0, y0 + th / 2, 0);
-    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x24493d));
+    parts.push(colorize(green, i % 2 ? 0x32606a : 0x2a525e));
     const snow = new THREE.ConeGeometry(r * 0.92, th * 0.72, seg, 1, false);
     const sp = snow.attributes.position;
     for (let k = 0; k < sp.count; k++) {
@@ -2238,7 +2239,7 @@ function tallPineGeometry(seed = 9) {
     green.computeVertexNormals();
     green.rotateY(rnd() * Math.PI);
     green.translate(0, y0 + th / 2, 0);
-    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x22463b));
+    parts.push(colorize(green, i % 2 ? 0x32606a : 0x284f5c));
     const snow = new THREE.ConeGeometry(r * 0.93, th * 0.7, seg, 1, false);
     snow.rotateY(rnd() * Math.PI);
     snow.translate(0, y0 + th * 0.78, 0);
@@ -2545,6 +2546,7 @@ function makeCtx() {
  * model preview page (preview.html). Returns null for an unknown kind.
  */
 const PREVIEW = {
+  porchhouse: (c) => buildPorchHouse({ name: 'Porch House', x: 0, z: 0, face: [0, 9] }, c, PORCH_LIB),
   house: (c) => buildHouse({ name: 'Cabin', x: 0, z: 0, w: 7, d: 5, h: 3.0, color: 0x8c7f86, face: [0, 9] }, c),
   house2: (c) => buildHouse({ name: 'Lodge', garage: -1, stories: 2, porch: false, x: 0, z: 0, w: 8.5, d: 5.6, h: 3.3, color: 0x7f7a8c, face: [0, 9] }, c),
   townhouse: (c) => buildTownhouse({ name: 'Townhouse', style: 'town', shutter: 0x3a2a4a, x: 0, z: 0, w: 5.6, d: 6, h: 3.0, color: 0xd88a5a, face: [0, 9] }, c),
@@ -2565,6 +2567,7 @@ const PREVIEW = {
   guide: (c) => buildGuide([0, 0], [0, 9], c),
 };
 export const PREVIEW_KINDS = Object.keys(PREVIEW);
+const PORCH_LIB = { Landmark, textures, mulberry };
 
 export function buildPreview(kind) {
   if (!PREVIEW[kind]) return null;
@@ -2669,7 +2672,7 @@ export function buildLevel(def) {
     surfaces.push(m);
   }
 
-  for (const h of def.houses) landmarks.push(h.style === 'town' ? buildTownhouse(h, ctx) : buildHouse(h, ctx));
+  for (const h of def.houses) landmarks.push(h.style === 'town' ? buildTownhouse(h, ctx) : h.style === 'porch' ? buildPorchHouse(h, ctx, PORCH_LIB) : buildHouse(h, ctx));
   buildBushes(ctx.bushSpots ?? [], ctx);
   if (def.bigTree) landmarks.push(buildBigTree(def.bigTree, ctx));
   for (const [tx, tz, ts = 1] of def.trees ?? []) smallTree(tx, tz, ts, ctx);

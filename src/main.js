@@ -146,7 +146,7 @@ function loadLevel(i) {
   tutWait = 1.2;
   insideShop = false;
   snow.points.visible = true;
-  player.maxCam = 4.4;
+  player.maxCam = 5.6;
   if (driving) { driving = false; document.body.classList.remove('driving'); driveBtn.textContent = '🚜 Drive'; }
   player.hidden = false;
   controls.reset();
@@ -848,7 +848,7 @@ function doorway(toInside) {
     strands.endChain();
     insideShop = toInside;
     const at = toInside ? m.inside : m.outside;
-    player.maxCam = toInside ? 1.9 : 4.4; // close camera indoors
+    player.maxCam = toInside ? 1.9 : 5.6; // close camera indoors
     player.spawn(at.x, at.z, at.yaw);
     player.pitch = toInside ? 0.38 : 0.42;
     if (!toInside) atmosphere.setNight(atmosphere.night); // bring the mist back
@@ -890,7 +890,7 @@ function setDriving(on) {
   } else {
     rt.park();
     player.hidden = false;
-    player.maxCam = 4.4;
+    player.maxCam = 5.6;
     const h = rt.heading;
     player.spawn(rt.g.position.x + Math.sin(h) * 2.8, rt.g.position.z + Math.cos(h) * 2.8, player.yaw);
   }
@@ -1099,6 +1099,17 @@ if (import.meta.env.DEV) {
   window.__game = { player, strands, camera, get level() { return level; }, save: () => save, handleTap, openShop: () => openMerchant(), openMap, equip, atmosphere, trySlash, driveState: () => ({ driving, mode: level?.ratrak?.mode, rt: level?.ratrak ? [level.ratrak.g.position.x.toFixed(1), level.ratrak.g.position.z.toFixed(1)] : null, drifts: level?.drifts.map((d) => d.amount.toFixed(2)) }), shopState: () => ({ insideShop, doorCd, fade: fadeEl.classList.contains("on"), modal: hud.modalOpen }), tut: () => ({ wait: tutWait, active: tutActive(), say: hud.sayOpen, lvl: levelIndex, modal: hud.modalOpen }) };
   const nq = new URLSearchParams(location.search).get('night');
   if (nq !== null) atmosphere.setNight(+nq);
+  // /?frame=<house index>: stand in the front yard facing that house (screenshot tool).
+  const fq = new URLSearchParams(location.search).get('frame');
+  const fh = fq !== null ? level.def.houses[+fq] : null;
+  if (fh) {
+    hud.closeModal();
+    const [fx, fz] = fh.face ?? [fh.x, fh.z + 9];
+    const len = Math.hypot(fx - fh.x, fz - fh.z) || 1;
+    const dist = fh.d / 2 + 11;
+    const px = fh.x + ((fx - fh.x) / len) * dist, pz = fh.z + ((fz - fh.z) / len) * dist;
+    player.spawn(px, pz, Math.atan2(-(fh.x - px), -(fh.z - pz)));
+  }
 }
 
 // Dev-only smoke test: /?autotest walks up to house 1 and strings its front eave.

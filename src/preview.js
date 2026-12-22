@@ -3,7 +3,8 @@
 // tools/shoot.mjs) without playing the game. Not part of the production build.
 //
 // URL params: kind=house | ferret | item:wreath ..., angle=<deg> (fixed view,
-// otherwise it spins), night=0..1, lit=1, shot=1 (hide the UI).
+// otherwise it spins), night=0..1, lit=1, shot=1 (hide the UI),
+// lights=<strand id> (e.g. multi): string every rope target with that strand.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -11,7 +12,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildPreview, PREVIEW_KINDS } from './town.js';
 import { Ferret } from './ferret.js';
-import { ITEMS, buildItemModel } from './items.js';
+import { ITEMS, ITEM_BY_ID, buildItemModel } from './items.js';
+import { StrandSystem } from './strand.js';
 import { setupAtmosphere } from './weather.js';
 
 const P = new URLSearchParams(location.search);
@@ -22,6 +24,9 @@ const state = {
   lit: P.get('lit') === '1',
   spin: !P.has('angle'),
   angle: Number(P.get('angle') ?? 35),
+  elev: Number(P.get('elev') ?? 0.32), // camera height angle (radians)
+  zoom: Number(P.get('zoom') ?? 1),
+  lights: P.get('lights'),
 };
 if (P.get('shot') === '1') document.body.classList.add('shot');
 
@@ -49,6 +54,28 @@ const ground = new THREE.Mesh(
 ground.receiveShadow = true;
 scene.add(ground);
 
+const strands = new StrandSystem(scene, renderer);
+strands.setBoost(1.7); // same bulb brightness as the game (main.js)
+const _hand = new THREE.Vector3(0, -50, 0);
+
+/** Hang lights along every rope target, hook to hook every ~2 m with a shallow droop. */
+function hangLights() {
+  strands.clear();
+  const style = ITEM_BY_ID[state.lights]?.style;
+  if (!style || !current) return;
+  const spans = [];
+  for (const lm of current.landmarks) {
+    for (const [a, b] of lm.segments) {
+      const n = Math.max(1, Math.round(a.distanceTo(b) / 2.0));
+      for (let i = 0; i < n; i++) {
+        const p = a.clone().lerp(b, i / n), q = a.clone().lerp(b, (i + 1) / n);
+        spans.push([p.x, p.y, p.z, q.x, q.y, q.z, state.lights, p.distanceTo(q) * 1.025]);
+      }
+    }
+  }
+  strands.restore(spans, (id) => ITEM_BY_ID[id]?.style);
+}
+
 let current = null; // { root, update, landmarks, env }
 const target = new THREE.Vector3();
 let radius = 5;
@@ -69,6 +96,7 @@ function build(kind) {
   scene.add(current.root);
   frame();
   applyLit();
+  hangLights();
   countStats();
 }
 
@@ -84,7 +112,7 @@ function frame() {
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   target.copy(sphere.center);
   const fit = sphere.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2));
-  radius = fit * (camera.aspect < 1 ? 1.15 / camera.aspect ** 0.6 : 1.05);
+  radius = (fit * (camera.aspect < 1 ? 1.15 / camera.aspect ** 0.6 : 1.05)) / state.zoom;
 }
 
 function applyLit() {
@@ -109,6 +137,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
+  strands.setResolution(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   if (current) frame();
@@ -144,8 +173,9 @@ function step(dt, t) {
   atmosphere.setNight(state.night);
   current.env.night = state.night;
   current.update(dt, t);
+  strands.update(dt, _hand);
   const a = THREE.MathUtils.degToRad(state.angle);
-  const elev = 0.32; // a little above eye level, like the game's 3rd-person camera
+  const elev = state.elev;
   camera.position.set(
     target.x + Math.sin(a) * Math.cos(elev) * radius,
     target.y + Math.sin(elev) * radius,

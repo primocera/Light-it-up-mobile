@@ -46,6 +46,7 @@ uniform float uLen;
 attribute float aSock;
 attribute vec2 aFx;
 varying vec3 vColor;
+varying vec3 vLin;
 varying vec3 vN;
 varying vec3 vV;
 varying float vSock;
@@ -61,6 +62,8 @@ void main() {
   // Drip (icicle lights): a bright band slides down each icicle instead.
   vDrip = step(5.5, aFx.x) * step(aFx.x, 6.5);
   vColor = c * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
+  // Bulb colours are sRGB hex codes: linearise them, or every hue turns pastel.
+  vLin = pow(c, vec3(2.2)) * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
   vAlong = clamp(-position.y / uLen, 0.0, 1.0);
   vPh = fract(uTime * 0.55 + fract(sin(aFx.y * 12.9898) * 43758.5453));
   vSock = aSock;
@@ -73,6 +76,7 @@ const FRAG = /* glsl */ `
 uniform float uBoost;
 uniform float uIce;
 varying vec3 vColor;
+varying vec3 vLin;
 varying vec3 vN;
 varying vec3 vV;
 varying float vSock;
@@ -82,8 +86,12 @@ varying float vPh;
 void main() {
   // Glass bulb: hot filament core facing you, saturated colour at the rim.
   float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
-  float core = pow(ndv, 3.0);
-  vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
+  // Like the PC game's C9s: the glass stays fully saturated, with only a small
+  // white-hot core, so colours read as colours (not pastel) under bloom.
+  float core = pow(ndv, 7.0);
+  // Body held where ACES keeps hue (~0.5 linear at the game's boost); only the
+  // small core runs hot enough to bloom, in the bulb's own colour.
+  vec3 glass = vLin * uBoost * (0.24 + 0.12 * ndv + 1.1 * core) + vec3(0.06) * core * uBoost;
   if (vDrip > 0.5) {
     float d = (vAlong - (vPh * 1.4 - 0.2)) * 5.0;
     float band = exp(-d * d);
@@ -115,7 +123,7 @@ attribute vec2 aFx;
 varying vec3 vColor;
 ${FX_GLSL}
 void main() {
-  vColor = color * fxBright(aFx.x, aFx.y, uTime);
+  vColor = pow(color, vec3(2.2)) * 1.6 * fxBright(aFx.x, aFx.y, uTime); // linear, like the bulbs
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = uSize * uScale / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -125,7 +133,7 @@ uniform float uOpacity;
 varying vec3 vColor;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
-  float a = pow(max(0.0, 1.0 - r), 2.4);
+  float a = pow(max(0.0, 1.0 - r), 3.2);
   gl_FragColor = vec4(vColor * a * uOpacity, 1.0);
 }`;
 
@@ -293,7 +301,7 @@ export class StrandSystem {
     hg.setAttribute('aFx', new THREE.BufferAttribute(this.haloFx, 2).setUsage(THREE.DynamicDrawUsage));
     this.renderer = renderer;
     this.haloMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.75 }, uOpacity: { value: 0.65 } },
+      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.46 }, uOpacity: { value: 0.65 } }, // tight glow: the glass carries the colour
       vertexShader: HALO_VERT, fragmentShader: HALO_FRAG,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });

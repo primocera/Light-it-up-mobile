@@ -10,8 +10,9 @@ import { glowTexture, hdr } from './util.js';
 //   glow/radius   → counts toward lighting nearby houses
 // ---------------------------------------------------------------------------
 const WARM = [0xffc27a, 0xffd9a0, 0xffb766];
-// The PC game's classic strand: red, orange, green, cyan, yellow, blue.
-const MULTI = [0xff2418, 0xff7a14, 0x22ff48, 0x18d8ff, 0xffd014, 0x2a58ff];
+// The PC game's starter strand, measured off the reference shots (refs/ref-2,
+// ref-3): magenta-pink, amber, teal-green, warm white, sky blue, repeating.
+const MULTI = [0xff1f5e, 0xff9418, 0x14f0a0, 0xfff0c8, 0x1aa4ff];
 
 // Order = shop grid order (Bellflower Hardware). `bg` is the icon tile's
 // backdrop colour, `hill` the disk the wire arcs over in the icon.
@@ -24,7 +25,7 @@ export const ITEMS = [
   { id: 'gold', kind: 'strand', name: 'Gold', desc: 'Rich golden yellow.', cost: 10, bg: '#22203f', hill: '#3b2f8a', style: { fx: 'candle', colors: [0xffd23b, 0xffe36b], bulb: 0.135, spacing: 0.42 } },
   { id: 'purple', kind: 'strand', name: 'Purple', desc: 'Plum and violet.', cost: 10, bg: '#2a2050', hill: '#5a3fc0', style: { fx: 'breathe', colors: [0xb36bff, 0xd49bff], bulb: 0.135, spacing: 0.42 } },
   // Mixed strands
-  { id: 'multi', kind: 'strand', name: 'Multicolor', desc: 'Classic rainbow bulbs.', cost: 10, bg: '#1f2a66', hill: '#2f6fe0', style: { fx: 'steady', colors: MULTI, bulb: 0.135, spacing: 0.42 } },
+  { id: 'multi', kind: 'strand', name: 'Multicolor', desc: 'Classic rainbow bulbs.', cost: 10, bg: '#1f2a66', hill: '#2f6fe0', style: { fx: 'steady', colors: MULTI, bulb: 0.25, spacing: 0.71 } }, // big C9s, ~15 across a porch like the PC game
   { id: 'vintage', kind: 'strand', name: 'Vintage', desc: 'Soft old-fashioned pastels.', cost: 15, bg: '#2a2733', hill: '#4a4458', style: { fx: 'candle', shape: 'globe', colors: [0xffb38a, 0xfff0b0, 0x9fe0c0, 0xffd27a], bulb: 0.13, spacing: 0.44 } },
   { id: 'c9', kind: 'strand', name: 'Big Bulbs', desc: 'Chunky old-school C9s.', cost: 15, bg: '#3a1e1e', hill: '#8a2f2a', style: { fx: 'steady', colors: [0xff3b3b, 0x3bff6b, 0x3bb8ff, 0xffd23b], bulb: 0.2, spacing: 0.66 } },
   { id: 'rainbow', kind: 'strand', name: 'Mini Rainbow', desc: 'Tiny bulbs, every colour.', cost: 3, bg: '#14206a', hill: '#2238c8', style: { fx: 'chase', shape: 'mini', colors: [0xff3b3b, 0xff8a3b, 0xffd23b, 0x3bff6b, 0x3bb8ff, 0xb36bff], bulb: 0.065, spacing: 0.22 } },
