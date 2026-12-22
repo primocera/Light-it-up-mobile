@@ -4,7 +4,7 @@ import { Ferret } from './ferret.js';
 
 const RADIUS = 0.3;
 const PIVOT_H = 1.35; // camera orbits a point this high above the ferret's feet
-const CAM_DIST = 5.6; // behind and a little above, the house and sky in view like the PC game
+const CAM_DIST = 4.4; // high and behind, looking down on the ferret like the PC game
 const PITCH_MIN = -0.7; // looking up
 const PITCH_MAX = 1.15; // looking down
 const TURN_RATE = 12;
@@ -42,7 +42,7 @@ export class Player {
 
     this.pos = new THREE.Vector3();
     this.yaw = 0;
-    this.pitch = 0.26;
+    this.pitch = 0.42;
     this.facing = 0;
     this.targetFacing = 0;
     this.faceHold = 0;
@@ -115,7 +115,7 @@ export class Player {
     this.grounded = true;
     this.yaw = yaw;
     this.facing = this.targetFacing = yaw;
-    this.pitch = 0.26;
+    this.pitch = 0.42;
     this.moving = 0;
     this.vel.set(0, 0, 0);
     this.launch = null;

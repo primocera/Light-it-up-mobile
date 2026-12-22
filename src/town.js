@@ -293,7 +293,7 @@ function pineGeometry(seed = 1) {
     green.computeVertexNormals();
     green.rotateY(rnd() * Math.PI);
     green.translate(0, y0 + th / 2, 0);
-    parts.push(colorize(green, i % 2 ? 0x32606a : 0x2a525e));
+    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x24493d));
     const snow = new THREE.ConeGeometry(r * 0.92, th * 0.72, seg, 1, false);
     const sp = snow.attributes.position;
     for (let k = 0; k < sp.count; k++) {
@@ -2239,7 +2239,7 @@ function tallPineGeometry(seed = 9) {
     green.computeVertexNormals();
     green.rotateY(rnd() * Math.PI);
     green.translate(0, y0 + th / 2, 0);
-    parts.push(colorize(green, i % 2 ? 0x32606a : 0x284f5c));
+    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x22463b));
     const snow = new THREE.ConeGeometry(r * 0.93, th * 0.7, seg, 1, false);
     snow.rotateY(rnd() * Math.PI);
     snow.translate(0, y0 + th * 0.78, 0);

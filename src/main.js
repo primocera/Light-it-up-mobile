@@ -146,7 +146,7 @@ function loadLevel(i) {
   tutWait = 1.2;
   insideShop = false;
   snow.points.visible = true;
-  player.maxCam = 5.6;
+  player.maxCam = 4.4;
   if (driving) { driving = false; document.body.classList.remove('driving'); driveBtn.textContent = '🚜 Drive'; }
   player.hidden = false;
   controls.reset();
@@ -848,7 +848,7 @@ function doorway(toInside) {
     strands.endChain();
     insideShop = toInside;
     const at = toInside ? m.inside : m.outside;
-    player.maxCam = toInside ? 1.9 : 5.6; // close camera indoors
+    player.maxCam = toInside ? 1.9 : 4.4; // close camera indoors
     player.spawn(at.x, at.z, at.yaw);
     player.pitch = toInside ? 0.38 : 0.42;
     if (!toInside) atmosphere.setNight(atmosphere.night); // bring the mist back
@@ -890,7 +890,7 @@ function setDriving(on) {
   } else {
     rt.park();
     player.hidden = false;
-    player.maxCam = 5.6;
+    player.maxCam = 4.4;
     const h = rt.heading;
     player.spawn(rt.g.position.x + Math.sin(h) * 2.8, rt.g.position.z + Math.cos(h) * 2.8, player.yaw);
   }

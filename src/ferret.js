@@ -4,15 +4,15 @@ import { buildItemModel } from './items.js';
 import { hdr } from './util.js';
 
 // ---------------------------------------------------------------------------
-// The player character: a round, bottom-heavy ferret in a short olive coat
-// with a white fur collar and a satchel, tan fur head and a coil of string lights slung on its left
+// The player character: an upright ferret in a charcoal winter coat with a
+// white fur collar, tan fur head and a coil of string lights slung on its left
 // side. The live end of the strand leaves from the right paw. Faces -Z.
 // ---------------------------------------------------------------------------
 
 const BASE_C = {
-  coat: 0x4a5844, // grey-olive coat like the desktop game
-  coatDark: 0x33402f,
-  fur: 0xbd7d45,
+  coat: 0x3f4f3e, // dark green coat like the desktop game
+  coatDark: 0x2f3c2f,
+  fur: 0xc98a4e,
   furDark: 0x7a4a2a,
   cream: 0xf1dcc0,
   collar: 0xf4f2ee,
@@ -67,44 +67,33 @@ export class Ferret {
     };
     this.mats = mats;
 
-    // Round, bottom-heavy furry body (the PC game's pear silhouette): it shows
-    // below the short coat.
-    const rumpProf = [
-      [0.0, 0.0], [0.17, 0.01], [0.24, 0.045], [0.252, 0.09], [0.24, 0.14], [0.0, 0.16],
-    ].map(([r, y]) => new THREE.Vector2(r, y));
-    const rumpMat = std(new THREE.Color(C.furDark).lerp(new THREE.Color(C.fur), 0.15).getHex(), 0.95);
-    this.body.add(new THREE.Mesh(new THREE.LatheGeometry(rumpProf, 18), rumpMat));
-
-    // Coat: long olive parka flaring out like a bell (the pear silhouette),
-    // ending just above the ground so a fringe of brown fur shows.
+    // Coat: bell-shaped parka.
     const prof = [
-      [0.0, 0.11], [0.258, 0.11], [0.268, 0.16], [0.258, 0.26], [0.232, 0.38],
-      [0.2, 0.49], [0.168, 0.58], [0.13, 0.65], [0.0, 0.67],
+      [0.0, 0.07], [0.19, 0.07], [0.215, 0.12], [0.225, 0.24], [0.215, 0.38],
+      [0.195, 0.5], [0.165, 0.6], [0.12, 0.66], [0.0, 0.67],
     ].map(([r, y]) => new THREE.Vector2(r, y));
     const coat = new THREE.Mesh(new THREE.LatheGeometry(prof, 20), mats.coat);
     this.body.add(coat);
     this.coat = coat;
     // Hem + front seam/toggles for a bit of shape.
     const trim = mergeGeometries([
-      baked(new THREE.TorusGeometry(0.26, 0.018, 6, 28), 0, 0.118, 0, 1, 1, 1, Math.PI / 2),
-      baked(new THREE.BoxGeometry(0.012, 0.4, 0.01), 0, 0.37, -0.238, 1, 1, 1, -0.19),
-      ...[[0.27, 0.257], [0.37, 0.236], [0.47, 0.21]].map(([y, r]) => baked(sphere, 0, y, -r - 0.004, 0.016, 0.016, 0.01)),
+      baked(new THREE.TorusGeometry(0.2, 0.018, 6, 24), 0, 0.085, 0, 1, 1, 1, Math.PI / 2),
+      baked(new THREE.BoxGeometry(0.012, 0.42, 0.01), 0, 0.33, -0.222, 1, 1, 1, -0.08),
+      ...[0.22, 0.32, 0.42].map((y) => baked(sphere, 0, y, -0.226 + (y - 0.22) * 0.06, 0.016, 0.016, 0.01)),
     ]);
     this.body.add(new THREE.Mesh(trim, mats.coatDark));
 
     // Fluffy fur collar: a torus plus lumps.
-    // A thick, smooth fur roll (only a hint of fluff), like the PC game's.
-    const lumps = [baked(new THREE.TorusGeometry(0.14, 0.06, 10, 28), 0, 0.655, 0, 1, 1, 0.85, Math.PI / 2)];
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      lumps.push(baked(sphere, Math.cos(a) * 0.145, 0.668 + (i % 3) * 0.006, Math.sin(a) * 0.145, 0.042, 0.036, 0.042));
+    const lumps = [baked(new THREE.TorusGeometry(0.135, 0.052, 8, 22), 0, 0.655, 0, 1, 1, 1, Math.PI / 2)];
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * Math.PI * 2;
+      lumps.push(baked(sphere, Math.cos(a) * 0.14, 0.66 + (i % 2) * 0.012, Math.sin(a) * 0.14, 0.055, 0.05, 0.055));
     }
     this.body.add(new THREE.Mesh(mergeGeometries(lumps), mats.collar));
 
     // Head.
     this.head = new THREE.Group();
-    this.head.position.set(0, 0.775, -0.01);
-    this.head.scale.setScalar(0.8); // small head on a big round body, like the PC game
+    this.head.position.set(0, 0.79, -0.01);
     this.body.add(this.head);
     this.head.add(part(sphere, mats.fur, 0, 0, 0, 0.145, 0.14, 0.155));
     this.head.add(part(sphere, mats.cream, 0, -0.03, -0.105, 0.085, 0.07, 0.08)); // muzzle
@@ -116,29 +105,8 @@ export class Ferret {
     this.head.add(part(sphere, mats.ink, -0.056, 0.032, -0.128, 0.02, 0.022, 0.014));
     this.head.add(part(sphere, mats.ink, 0, -0.012, -0.186, 0.022, 0.017, 0.016)); // nose
     for (const s of [1, -1]) {
-      // Small, low, rounded ferret ears (not teddy-bear ears).
-      this.head.add(part(sphere, mats.fur, s * 0.098, 0.085, 0.02, 0.034, 0.03, 0.018));
-      this.head.add(part(sphere, mats.pink, s * 0.098, 0.085, 0.006, 0.02, 0.018, 0.008));
-    }
-
-    // Leather satchel on the left hip, its strap across the back from the right shoulder.
-    {
-      const leather = std(0x7a4c30, 0.8), dark = std(0x5a3622, 0.8);
-      // Soft, rounded satchel on the back-left hip (local +z = outward).
-      const bag = new THREE.Group();
-      bag.position.set(-0.165, 0.3, 0.2);
-      bag.rotation.y = -0.62;
-      bag.add(part(sphere, leather, 0, 0, 0, 0.11, 0.095, 0.055));
-      bag.add(part(sphere, dark, 0, 0.035, 0.028, 0.105, 0.06, 0.035)); // flap
-      bag.add(part(sphere, std(0xc9a24a, 0.4), 0, 0.0, 0.06, 0.013, 0.013, 0.007)); // buckle
-      this.body.add(bag);
-      // Strap rides just outside the coat surface.
-      const strapCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0.12, 0.64, 0.1), new THREE.Vector3(0.05, 0.56, 0.188),
-        new THREE.Vector3(-0.05, 0.46, 0.226), new THREE.Vector3(-0.12, 0.37, 0.228), new THREE.Vector3(-0.16, 0.32, 0.215),
-      ]);
-      const strap = new THREE.TubeGeometry(strapCurve, 20, 0.015, 5, false);
-      this.body.add(new THREE.Mesh(strap, dark));
+      this.head.add(part(sphere, mats.fur, s * 0.1, 0.1, 0.01, 0.045, 0.045, 0.02));
+      this.head.add(part(sphere, mats.pink, s * 0.1, 0.1, -0.006, 0.028, 0.028, 0.01));
     }
 
     // Arms (sleeves + paws). Pivot at the shoulder, arm hangs along -Y.
