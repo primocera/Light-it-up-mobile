@@ -117,7 +117,7 @@ function frostedBush(rnd, w = 1.6) {
 }
 
 /**
- * def: { name, x, z, face:[x,z] | rot, w = 10.5, d = 8, color, reward }
+ * def: { name, x, z, face:[x,z] | rot, w = 10.5, d = 8, path = 4.2, color, reward }
  * lib: helpers from town.js ({ Landmark, textures, mulberry }).
  */
 export function buildPorchHouse(def, ctx, lib) {
@@ -331,7 +331,7 @@ export function buildPorchHouse(def, ctx, lib) {
       solid.add(bushMat, frostedBush(rnd, 1.3), lx + (rnd() - 0.5) * 0.3, 0, zf + 0.75, 0, rnd() * 6, 0);
     }
     // Shovelled path from the steps to a pair of brick gate pillars.
-    const pathL = 4.2;
+    const pathL = def.path ?? 4.2; // front path length (to the gate pillars)
     deco.add(mats.path, new THREE.PlaneGeometry(1.7, pathL).rotateX(-Math.PI / 2), doorX, 0.025, zf + run * 2 + pathL / 2);
     for (const sx of [-1, 1]) {
       const px = doorX + sx * 1.35, pz = zf + run * 2 + pathL;
@@ -360,7 +360,7 @@ export function buildPorchHouse(def, ctx, lib) {
   }
   { const [cx, cz] = W(0, d / 2 + pr / 2); colliders.push({ type: 'box', x: cx, z: cz, rot, hw: pw / 2 + 0.3, hd: pr / 2, noblock: true, roof: { type: 'lean', y0: ph + 0.62, y1: ph + 0.24 } }); }
   { const [cx, cz] = W(w / 2 + 0.45, chZ); colliders.push({ type: 'box', x: cx, z: cz, rot, hw: 0.5, hd: 0.55, top: chH + 0.3 }); }
-  for (const sx of [-1, 1]) { const [cx, cz] = W(doorX + sx * 1.35, zf + run * 2 + 4.2); colliders.push({ type: 'circle', x: cx, z: cz, r: 0.4, top: 1.25 }); }
+  for (const sx of [-1, 1]) { const [cx, cz] = W(doorX + sx * 1.35, zf + run * 2 + (def.path ?? 4.2)); colliders.push({ type: 'circle', x: cx, z: cz, r: 0.4, top: 1.25 }); }
   (ctx.houseInfo ??= []).push({ name: def.name, x, z, rot, w, d, h, E, halfD: zR, rh, roofAt: (lx) => h + 0.5 + rh * (1 - Math.abs(lx) / E) });
 
   // Strand targets: front & back rakes, both side eaves, the porch beam.
