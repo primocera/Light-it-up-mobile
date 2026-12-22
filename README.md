@@ -43,3 +43,14 @@ Glowing dotted lines show the edges each house wants lit. Cover enough of them a
 - Replace placeholder procedural art with the studio's models (GLTF) and audio
 - Character + story beats, more streets, festival finale
 - Haptics/audio polish, PWA offline cache, Capacitor wrapper for App Store / Play Store
+
+## Checking models (preview + screenshots)
+
+- `npm run dev`, then open **/preview.html**: one model at a time on snow, under the game's own lights and bloom. Pick the model, scrub dusk → night, toggle "lit", spin. The bottom bar shows meshes / triangles.
+- `npm run shoot` screenshots every model from 4 angles at phone size into `shots/<kind>/`, plus a `sheet.png` with all angles side by side.
+  - `npm run shoot -- house ferret`: only these (`--list` shows all kinds)
+  - `--lit`, `--night 0.8`: lit / night versions
+  - `--ref refs/ref-3-cabin-porch.png`: put a reference picture next to the angles
+  - `--game`: the real game on a phone-sized screen
+- `refs/` holds look-and-feel reference pictures. The image files are git-ignored (they're screenshots of another game); keep them locally.
+- New model kinds: add one line to `PREVIEW` in `src/town.js`.

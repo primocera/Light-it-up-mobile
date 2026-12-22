@@ -2529,15 +2529,58 @@ function batchStatic(root) {
   }
 }
 
-export function buildLevel(def) {
+function makeCtx() {
   const mats = makeMats();
-  const ctx = {
+  return {
     root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [], ropeObstacles: [],
     env: { night: 0 }, // main sets env.night each frame (0 dusk .. 1 night)
     mats, pineGeo: pineGeometry(3), bareGeo: bareTreeGeometry(5),
     icicleGeo: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI),
     bushGeo: new THREE.IcosahedronGeometry(1, 1),
   };
+}
+
+/**
+ * Dev-only: build ONE asset at the origin with the real builders, for the
+ * model preview page (preview.html). Returns null for an unknown kind.
+ */
+const PREVIEW = {
+  house: (c) => buildHouse({ name: 'Cabin', x: 0, z: 0, w: 7, d: 5, h: 3.0, color: 0x8c7f86, face: [0, 9] }, c),
+  house2: (c) => buildHouse({ name: 'Lodge', garage: -1, stories: 2, porch: false, x: 0, z: 0, w: 8.5, d: 5.6, h: 3.3, color: 0x7f7a8c, face: [0, 9] }, c),
+  townhouse: (c) => buildTownhouse({ name: 'Townhouse', style: 'town', shutter: 0x3a2a4a, x: 0, z: 0, w: 5.6, d: 6, h: 3.0, color: 0xd88a5a, face: [0, 9] }, c),
+  bigtree: (c) => buildBigTree({ x: 0, z: 0 }, c),
+  pine: (c) => smallTree(0, 0, 1, c),
+  baretree: (c) => bareTree(0, 0, 1.7, c),
+  lamp: (c) => lampPost(0, 0, c, 0),
+  car: (c) => buildCar([0, 0, 0, 1], c, 0),
+  ratrak: (c) => ratrak({ x: 0, z: 0, w: 24, l: 3.2 }, c),
+  penguin: (c) => penguin(c, 0, 0, 0),
+  bench: (c) => bench(c, 0, 0, 0),
+  stall: (c) => stall(c, 0, 0, 0, 0xc23b3b, 'Stall'),
+  gazebo: (c) => gazebo(c, 0, 0),
+  igloo: (c) => buildIgloo([0, 0, 2.6], new THREE.Vector3(0, 0, 9), c, 0),
+  rock: (c) => rock(0, 0, 1, c, 3),
+  fence: (c) => fence([-3, 0, 3, 0], c),
+  trampoline: (c) => trampoline([0, 0], c),
+  guide: (c) => buildGuide([0, 0], [0, 9], c),
+};
+export const PREVIEW_KINDS = Object.keys(PREVIEW);
+
+export function buildPreview(kind) {
+  if (!PREVIEW[kind]) return null;
+  const ctx = makeCtx();
+  const out = PREVIEW[kind](ctx);
+  const landmarks = out instanceof Landmark ? [out] : [];
+  for (const lm of landmarks) ctx.root.add(lm.dots);
+  return {
+    root: ctx.root, landmarks, env: ctx.env,
+    update(dt, t) { for (const f of ctx.animators) f(dt, t); },
+  };
+}
+
+export function buildLevel(def) {
+  const ctx = makeCtx();
+  const { mats } = ctx;
   const { root, surfaces } = ctx;
   const landmarks = [];
 

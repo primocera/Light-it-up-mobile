@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "shoot": "node tools/shoot.mjs"
   },
   "repository": {
     "type": "git",
@@ -20,6 +21,7 @@
     "three": "^0.170.0"
   },
   "devDependencies": {
+    "playwright": "^1.66.1",
     "vite": "^6.0.7"
   },
   "private": true
