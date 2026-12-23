@@ -40,9 +40,16 @@ float fxBright(float mode, float idx, float t) {
   return 0.8 + sp * 1.6;
 }`;
 
+// Bulb colours are sRGB hex codes. Used raw as light they wash out to pastel;
+// this brings back the deep colour while staying a bit brighter than a strict
+// conversion. The ferret's coil uses the same curve (glowColor in ferret.js).
+export const GLOW_GAMMA = 1.8;
+const GLOW_GLSL = /* glsl */ `vec3 glowColor(vec3 c) { return pow(c, vec3(${GLOW_GAMMA.toFixed(2)})); }`;
+
 const VERT = /* glsl */ `
 uniform float uTime;
 uniform float uLen;
+${GLOW_GLSL}
 attribute float aSock;
 attribute vec2 aFx;
 varying vec3 vColor;
@@ -60,7 +67,7 @@ void main() {
   #endif
   // Drip (icicle lights): a bright band slides down each icicle instead.
   vDrip = step(5.5, aFx.x) * step(aFx.x, 6.5);
-  vColor = c * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
+  vColor = glowColor(c) * mix(fxBright(aFx.x, aFx.y, uTime), 1.0, vDrip);
   vAlong = clamp(-position.y / uLen, 0.0, 1.0);
   vPh = fract(uTime * 0.55 + fract(sin(aFx.y * 12.9898) * 43758.5453));
   vSock = aSock;
@@ -82,8 +89,10 @@ varying float vPh;
 void main() {
   // Glass bulb: hot filament core facing you, saturated colour at the rim.
   float ndv = clamp(abs(dot(normalize(vN), normalize(vV))), 0.0, 1.0);
-  float core = pow(ndv, 3.0);
-  vec3 glass = mix(vColor * 0.75, mix(vColor, vec3(length(vColor) * 0.58), 0.45), core) * uBoost;
+  // Lit glass like the PC game's: rich colour all over, a small hot filament
+  // showing through the middle (that part is what blooms).
+  float core = pow(ndv, 5.0);
+  vec3 glass = (vColor * (0.42 + 0.3 * ndv) + mix(vColor, vec3(1.0, 0.93, 0.8), 0.3) * core * 0.75) * uBoost;
   if (vDrip > 0.5) {
     float d = (vAlong - (vPh * 1.4 - 0.2)) * 5.0;
     float band = exp(-d * d);
@@ -113,9 +122,10 @@ uniform float uSize;
 attribute vec3 color;
 attribute vec2 aFx;
 varying vec3 vColor;
+${GLOW_GLSL}
 ${FX_GLSL}
 void main() {
-  vColor = color * fxBright(aFx.x, aFx.y, uTime);
+  vColor = glowColor(color) * fxBright(aFx.x, aFx.y, uTime);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   gl_PointSize = uSize * uScale / -mv.z;
   gl_Position = projectionMatrix * mv;
@@ -125,7 +135,9 @@ uniform float uOpacity;
 varying vec3 vColor;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
-  float a = pow(max(0.0, 1.0 - r), 2.4);
+  // Tight bright glow round the glass plus a wide, faint haze.
+  float k = max(0.0, 1.0 - r);
+  float a = pow(k, 6.0) * 1.1 + pow(k, 2.0) * 0.28;
   gl_FragColor = vec4(vColor * a * uOpacity, 1.0);
 }`;
 
@@ -293,7 +305,7 @@ export class StrandSystem {
     hg.setAttribute('aFx', new THREE.BufferAttribute(this.haloFx, 2).setUsage(THREE.DynamicDrawUsage));
     this.renderer = renderer;
     this.haloMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 0.75 }, uOpacity: { value: 0.65 } },
+      uniforms: { uTime: this.material.uniforms.uTime, uScale: { value: 400 }, uSize: { value: 1.15 }, uOpacity: { value: 0.65 } },
       vertexShader: HALO_VERT, fragmentShader: HALO_FRAG,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
@@ -304,8 +316,8 @@ export class StrandSystem {
     this.falling = []; // cut sections dropping to the snow before they vanish
     this.obstacles = [];
 
-    this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.042, worldUnits: true }); // thick cable, like the PC game
-    this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.11, worldUnits: true });
+    this.wireMat = new LineMaterial({ color: 0x0d0d10, linewidth: 0.07, worldUnits: true }); // thick cable, like the PC game
+    this.garlandMat = new LineMaterial({ color: 0x2a6a3a, linewidth: 0.14, worldUnits: true });
     this.neonMats = new Map();
     const size = renderer.getSize(new THREE.Vector2());
     this.setResolution(size.x, size.y);
@@ -327,7 +339,7 @@ export class StrandSystem {
       const c = style.colors[0];
       let m = this.neonMats.get(c);
       if (!m) {
-        m = new LineMaterial({ color: new THREE.Color(c).multiplyScalar(2.2), linewidth: 0.08, worldUnits: true, toneMapped: false });
+        m = new LineMaterial({ color: new THREE.Color(c).multiplyScalar(2.2), linewidth: 0.11, worldUnits: true, toneMapped: false });
         m.resolution.set(...this._res);
         this.neonMats.set(c, m);
       }
@@ -759,7 +771,7 @@ export class StrandSystem {
     const put = (sec, n, base, fade = 1) => {
       const st = sec.style;
       if (st.neon) return;
-      const s = st.bulb * 0.42; // bulb radius; the teardrop is ~2.3x that long
+      const s = st.bulb * 0.54; // bulb radius (fat C9s that stand out from the thick cable); the teardrop is ~2.3x that long
       const [sw, sl] = SHAPES[st.shape ?? 'c7'];
       const mode = FX[st.fx ?? 'steady'];
       const rods = st.shape === 'ice'; // sharp ice geometry, own mesh

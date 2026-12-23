@@ -13,6 +13,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildPreview, PREVIEW_KINDS } from './town.js';
 import { Ferret } from './ferret.js';
 import { ITEMS, ITEM_BY_ID, buildItemModel } from './items.js';
+import { makeGrade } from './grade.js';
 import { StrandSystem } from './strand.js';
 import { setupAtmosphere } from './weather.js';
 
@@ -45,6 +46,8 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.addPass(new RenderPass(scene, camera));
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.35, 1.45));
 composer.addPass(new OutputPass());
+const grade = makeGrade();
+composer.addPass(grade);
 
 // Plain snowfield so shadows and the contact with the ground read.
 const ground = new THREE.Mesh(
@@ -83,7 +86,7 @@ let radius = 5;
 function build(kind) {
   if (current) scene.remove(current.root);
   if (kind === 'ferret') {
-    const f = new Ferret();
+    const f = new Ferret({ satchel: true });
     current = { root: f.group, landmarks: [], env: { night: 0 }, update: (dt, t) => f.update(dt, false, t) };
   } else if (kind.startsWith('item:')) {
     const g = new THREE.Group();
@@ -171,6 +174,7 @@ build(state.kind);
 function step(dt, t) {
   if (state.spin) state.angle += dt * 20;
   atmosphere.setNight(state.night);
+  grade.setNight(state.night);
   current.env.night = state.night;
   current.update(dt, t);
   strands.update(dt, _hand);

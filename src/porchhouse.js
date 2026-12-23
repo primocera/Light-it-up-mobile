@@ -7,6 +7,7 @@
 //
 // Static parts are merged per material, so the whole house is ~15 draw calls.
 import * as THREE from 'three';
+import { frostBushGeometry } from './foliage.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundGlow } from './util.js';
 import { buildIcicles } from './icicles.js';
@@ -89,31 +90,9 @@ function uvBox(w, h, d, unit) {
   return g;
 }
 
-/** Lumpy white bush: a cluster of soft blobs, sage underneath, frosted on top. */
+/** Low, wide frosted shrub (`w` metres across), the same leafy bush as the rest of town. */
 function frostedBush(rnd, w = 1.6) {
-  const parts = [];
-  const n = 9 + Math.floor(rnd() * 5);
-  for (let i = 0; i < n; i++) {
-    const r = 0.22 + rnd() * 0.2;
-    const g = new THREE.IcosahedronGeometry(r, 1);
-    const p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) {
-      const j = 0.85 + rnd() * 0.3;
-      p.setXYZ(k, p.getX(k) * j * 1.15, p.getY(k) * j * 0.7, p.getZ(k) * j);
-    }
-    g.translate((rnd() - 0.5) * w, r * 0.55 + rnd() * 0.3, (rnd() - 0.5) * 0.8);
-    parts.push(g);
-  }
-  const m = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g.index ? g.toNonIndexed() : g; }), false);
-  // Keep the blobs' own spherical normals: soft shading, no facets.
-  const p = m.attributes.position, col = new Float32Array(p.count * 3);
-  const lo = new THREE.Color(0x7f948a), hi = new THREE.Color(0xf4f6fa), c = new THREE.Color();
-  for (let k = 0; k < p.count; k++) {
-    c.copy(lo).lerp(hi, THREE.MathUtils.clamp(0.25 + p.getY(k) * 1.1 + (Math.sin(k * 12.9898) * 0.5 + 0.5) * 0.25, 0, 1)); // speckled frost
-    col.set([c.r, c.g, c.b], k * 3);
-  }
-  m.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return m;
+  return frostBushGeometry(Math.floor(rnd() * 1e6), 480).scale(w * 0.85, 0.85 + rnd() * 0.25, 0.95);
 }
 
 /**
@@ -152,7 +131,7 @@ export function buildPorchHouse(def, ctx, lib) {
   const brick = new THREE.MeshLambertMaterial({ color: 0x7c4034, map: tx.bricks });
   const lattice = new THREE.MeshLambertMaterial({ color: 0x5a4640 });
   const roofDark = new THREE.MeshLambertMaterial({ color: 0x2c3046 });
-  const bushMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bushMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a4648, emissiveIntensity: 0.6 });
   const winMat = new THREE.MeshLambertMaterial({ color: 0x1c2136, emissive: 0xffa94d, emissiveIntensity: 0 });
 
   const solid = new Batch(); // things you can stand on / hit

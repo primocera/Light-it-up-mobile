@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildItemModel } from './items.js';
-import { hdr } from './util.js';
+import { GLOW_GAMMA } from './strand.js';
+import { hdr, glowTexture } from './util.js';
 
 // ---------------------------------------------------------------------------
 // The player character: an upright ferret in a charcoal winter coat with a
@@ -82,6 +83,8 @@ export class Ferret {
       ...[0.22, 0.32, 0.42].map((y) => baked(sphere, 0, y, -0.226 + (y - 0.22) * 0.06, 0.016, 0.016, 0.01)),
     ]);
     this.body.add(new THREE.Mesh(trim, mats.coatDark));
+
+    if (opts.satchel) this._satchel(prof);
 
     // Fluffy fur collar: a torus plus lumps.
     const lumps = [baked(new THREE.TorusGeometry(0.135, 0.052, 8, 22), 0, 0.655, 0, 1, 1, 1, Math.PI / 2)];
@@ -175,6 +178,57 @@ export class Ferret {
     this.group.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   }
 
+  /**
+   * Leather messenger bag: a flat strap wrapped round the coat, from the right
+   * shoulder down to a stiff little bag with a flap on the back-left hip.
+   * `prof` is the coat's lathe profile, so the strap lies exactly on the cloth.
+   */
+  _satchel(prof) {
+    const leather = std(0x9a6236, 0.75), dark = std(0x5f3a20, 0.8), brass = std(0xd8ac4c, 0.4);
+    const radiusAt = (y) => {
+      for (let i = 1; i < prof.length; i++) {
+        const a = prof[i - 1], b = prof[i];
+        if (y <= b.y && b.y > a.y) return THREE.MathUtils.lerp(a.x, b.x, THREE.MathUtils.clamp((y - a.y) / (b.y - a.y), 0, 1));
+      }
+      return 0;
+    };
+    const N = 56, W = 0.016, pos = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const mid = 0.45 + 0.15 * Math.cos(a);
+      // Four corners: back edge, two raised faces, back edge (a thin band).
+      for (const [dy, out] of [[-W, 0], [-W * 0.8, 0.011], [W * 0.8, 0.011], [W, 0]]) {
+        const r = radiusAt(mid + dy) + out;
+        pos.push(Math.cos(a) * r, mid + dy, Math.sin(a) * r);
+      }
+      if (i < N) for (let k = 0; k < 3; k++) { const p = i * 4 + k; idx.push(p, p + 1, p + 4, p + 1, p + 5, p + 4); }
+    }
+    const strap = new THREE.BufferGeometry();
+    strap.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    strap.setIndex(idx);
+    strap.computeVertexNormals();
+    this.body.add(new THREE.Mesh(strap, dark));
+
+    // Rounded slab: w x h, bottom corners rounder than the top ones.
+    const slab = (w, h, rt, rb, depth) => {
+      const s = new THREE.Shape(), x = w / 2, y = h / 2;
+      s.moveTo(-x + rb, -y); s.lineTo(x - rb, -y); s.quadraticCurveTo(x, -y, x, -y + rb);
+      s.lineTo(x, y - rt); s.quadraticCurveTo(x, y, x - rt, y);
+      s.lineTo(-x + rt, y); s.quadraticCurveTo(-x, y, -x, y - rt);
+      s.lineTo(-x, -y + rb); s.quadraticCurveTo(-x, -y, -x + rb, -y);
+      return new THREE.ExtrudeGeometry(s, { depth, curveSegments: 4, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 });
+    };
+    const bag = new THREE.Group();
+    const a = 2.15; // round the back-left, clear of the coil
+    bag.position.set(Math.cos(a) * 0.215, 0.27, Math.sin(a) * 0.215);
+    bag.rotation.y = Math.PI / 2 - a;
+    bag.add(new THREE.Mesh(slab(0.17, 0.125, 0.015, 0.035, 0.05), leather));
+    const flap = new THREE.Mesh(slab(0.178, 0.078, 0.012, 0.034, 0.008), dark);
+    flap.position.set(0, 0.03, 0.058);
+    bag.add(flap, part(new THREE.BoxGeometry(0.024, 0.028, 0.01), brass, 0, -0.008, 0.078));
+    this.body.add(bag);
+  }
+
   setHeld(def) {
     this.coil.clear();
     this.item.clear();
@@ -193,9 +247,10 @@ export class Ferret {
     const loops = [];
     const bulbs = [];
     const colors = [];
+    const glowPos = [];
     const col = new THREE.Color();
     const loopsDef = [[0.15, 0.0, 0.0, 0.0], [0.135, 0.02, 0.035, 0.3], [0.16, -0.015, -0.03, -0.28]];
-    const s = Math.min(0.022, Math.max(0.012, style.bulb * 0.2));
+    const s = Math.min(0.03, Math.max(0.018, style.bulb * 0.22)); // clear of the thick wire
     let k = 0;
     const tmp = new THREE.Vector3();
     loopsDef.forEach(([r, dx, dz, tilt]) => {
@@ -210,12 +265,14 @@ export class Ferret {
       };
       const pts = [];
       for (let i = 0; i < 24; i++) pts.push(at((i / 24) * Math.PI * 2, new THREE.Vector3()));
-      loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 48, style.garland ? 0.02 : 0.013, 6, true));
+      loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 48, style.garland ? 0.026 : 0.019, 6, true));
       const n = Math.max(6, Math.round((Math.PI * 2 * r) / Math.max(0.06, style.spacing * 0.22)));
       for (let i = 0; i < n; i++) {
         at((i / n) * Math.PI * 2 + 0.3, tmp);
         bulbs.push(baked(this.bulbGeo, tmp.x - 0.004, tmp.y - s * 0.8, tmp.z, s, s * 1.25, s));
-        col.setHex(style.colors[k++ % style.colors.length]);
+        const hex = style.colors[k++ % style.colors.length];
+        col.setRGB(...[16, 8, 0].map((b) => (((hex >> b) & 255) / 255) ** GLOW_GAMMA)); // same glow as the hung bulbs
+        glowPos.push(tmp.x, tmp.y - s * 0.8, tmp.z);
         colors.push(col.clone());
       }
     });
@@ -231,6 +288,13 @@ export class Ferret {
     }
     const bulbMat = new THREE.MeshBasicMaterial({ vertexColors: true, color: hdr(0xffffff, 2.6) });
     g.add(new THREE.Mesh(mergeGeometries(bulbs), bulbMat));
+    // A little halo round every bulb.
+    const hg = new THREE.BufferGeometry();
+    hg.setAttribute('position', new THREE.Float32BufferAttribute(glowPos, 3));
+    hg.setAttribute('color', new THREE.Float32BufferAttribute(colors.flatMap((c) => c.toArray()), 3));
+    g.add(new THREE.Points(hg, new THREE.PointsMaterial({
+      map: glowTexture(), size: s * 9, vertexColors: true, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending,
+    })));
     // Soft glow on the coat from the bulbs.
     const glow = new THREE.PointLight(style.colors[0], 0.12, 0.7, 2);
     glow.position.set(-0.05, 0, -0.05);

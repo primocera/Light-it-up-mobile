@@ -36,7 +36,7 @@ export class Player {
   constructor(camera, scene) {
     this.camera = camera;
     camera.rotation.order = 'YXZ';
-    this.model = new Ferret();
+    this.model = new Ferret({ satchel: true });
     this.ferret = this.model.group;
     scene.add(this.ferret);
 

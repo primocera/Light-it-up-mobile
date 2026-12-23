@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pineBoughGeometry, frostBushGeometry, curlyTreeGeometry } from './foliage.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundGlow, glowTexture } from './util.js';
 import { Ferret } from './ferret.js';
@@ -199,18 +200,23 @@ function textures() {
       g.fillStyle = '#ffffff';
       for (let k = 0; k < 140; k++) g.fillRect(rnd() * w, rnd() * h, 1, 1);
     }),
-    // Packed road snow: smooth, slightly darker, with two soft tyre tracks
-    // running along the road (u = along the road, v = across it).
-    road: mk(256, 256, (g, w, h) => {
-      g.fillStyle = '#f2f3fb';
-      g.fillRect(0, 0, w, h);
-      const img = g.getImageData(0, 0, w, h), d = img.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const y = (i / 4 / w) | 0;
-        const tr = (c) => Math.exp(-(((y / h) - c) ** 2) / 0.0018);
-        const track = Math.max(tr(0.3), tr(0.7));
-        const n = 240 + rnd() * 10 - track * 26;
-        d[i] = n - 5; d[i + 1] = n - 4; d[i + 2] = n;
+    // Packed road snow: pale lavender, worn through to frozen dirt in smudgy
+    // patches, a little more along the two wheel lines (u = along the road).
+    road: mk(512, 256, (g, w, h) => {
+      const grid = (n, m) => { const a = Array.from({ length: n * m }, () => rnd()); return (x, y) => {
+        const xi = Math.floor(x), yi = Math.floor(y), s = (t) => t * t * (3 - 2 * t), fx = s(x - xi), fy = s(y - yi);
+        const v = (i, j) => a[(((j % m) + m) % m) * n + (((i % n) + n) % n)];
+        return (v(xi, yi) * (1 - fx) + v(xi + 1, yi) * fx) * (1 - fy) + (v(xi, yi + 1) * (1 - fx) + v(xi + 1, yi + 1) * fx) * fy;
+      }; };
+      const oct = [[6, 4, 0.5], [16, 10, 0.27], [44, 26, 0.15], [120, 70, 0.08]].map(([n, m, k]) => [grid(n, m), n, m, k]);
+      const img = g.createImageData(w, h), d = img.data;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        let f = 0;
+        for (const [fn, n, m, k] of oct) f += fn((x / w) * n, (y / h) * m) * k;
+        const v = y / h, wheel = Math.exp(-((v - 0.3) ** 2) / 0.006) + Math.exp(-((v - 0.7) ** 2) / 0.006);
+        const t = THREE.MathUtils.smoothstep(f + wheel * 0.05, 0.55, 0.78) * 0.6;
+        const n = (f - 0.5) * 34, i = (y * w + x) * 4;
+        d[i] = 244 + n - t * 110; d[i + 1] = 240 + n - t * 118; d[i + 2] = 248 + n - t * 96; d[i + 3] = 255;
       }
       g.putImageData(img, 0, 0);
     }),
@@ -314,38 +320,11 @@ function pineGeometry(seed = 1) {
   return mergeColored(parts);
 }
 
-/** Snow-frosted shrub (height ~1): soft upright cluster, white with a faint green-blue base. */
-function snowBushGeometry() {
-  const rnd = mulberry(77);
-  const parts = [];
-  const blobs = [[0, 0.32, 0, 0.42], [0.18, 0.5, 0.08, 0.32], [-0.16, 0.52, -0.06, 0.33], [0.02, 0.72, 0.03, 0.3], [0.08, 0.9, -0.02, 0.2], [-0.2, 0.3, 0.14, 0.28], [0.2, 0.28, -0.15, 0.27]];
-  for (const [x, y, z, r] of blobs) {
-    const g = new THREE.IcosahedronGeometry(r, 2);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const j = 0.9 + rnd() * 0.18;
-      p.setXYZ(i, p.getX(i) * j, p.getY(i) * j * 1.05, p.getZ(i) * j);
-    }
-    g.translate(x, y, z);
-    const col = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) {
-      const h = THREE.MathUtils.clamp(p.getY(i) / 0.5, 0, 1);
-      const c = new THREE.Color(0xc9d6d2).lerp(new THREE.Color(0xffffff), 0.65 + 0.35 * h);
-      col.set([c.r, c.g, c.b], i * 3);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    parts.push(g);
-  }
-  const merged = mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }), false);
-  merged.computeVertexNormals();
-  return merged;
-}
-
 /** All of a level's snowy bushes in one instanced mesh (cheap on phones); you can hop on them. */
 function buildBushes(spots, ctx) {
   if (!spots.length) return;
-  ctx.snowBushGeo ??= snowBushGeometry();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2a40, emissiveIntensity: 0.35 });
+  ctx.snowBushGeo ??= frostBushGeometry();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a4648, emissiveIntensity: 0.6 });
   const mesh = new THREE.InstancedMesh(ctx.snowBushGeo, mat, spots.length);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   spots.forEach(([x, z, s], i) => {
@@ -359,48 +338,6 @@ function buildBushes(spots, ctx) {
   ctx.root.add(mesh);
 }
 
-/** Big old bare oak: thick gnarled trunk, heavy forked limbs with snow on top (height ~1). */
-function bareTreeGeometry(seed = 3) {
-  const rnd = mulberry(seed);
-  const parts = [];
-  const bark = 0x3b3236;
-  const branch = (base, len, r, ax, az, depth) => {
-    // Two bent segments per limb so nothing looks like a straight stick.
-    const bend = (rnd() - 0.5) * 0.5;
-    let p = base.clone();
-    for (let k = 0; k < 2; k++) {
-      const l = len / 2, r0 = r * (1 - k * 0.18), r1 = r * (0.82 - k * 0.18);
-      const g = new THREE.CylinderGeometry(r1, r0, l, 8);
-      g.translate(0, l / 2, 0);
-      const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ax + bend * k, 0, az + bend * k * 0.7));
-      g.applyMatrix4(m);
-      g.translate(p.x, p.y, p.z);
-      parts.push(colorize(g, bark));
-      // Snow riding on the upper side of thicker limbs.
-      if (depth < 3 && r > 0.012) {
-        const sn = new THREE.CylinderGeometry(r1 * 0.55, r0 * 0.55, l * 0.9, 6);
-        sn.translate(0, l / 2, 0);
-        sn.applyMatrix4(m);
-        sn.translate(p.x, p.y + r0 * 0.75, p.z);
-        parts.push(colorize(sn, 0xeef1ff));
-      }
-      p = new THREE.Vector3(0, l, 0).applyMatrix4(m).add(p);
-    }
-    if (depth > 0) {
-      const n = depth > 1 ? 3 : 2;
-      for (let i = 0; i < n; i++) {
-        branch(p, len * (0.6 + rnd() * 0.2), r * 0.62, ax * 0.5 + (rnd() - 0.5) * 1.4, az * 0.5 + (rnd() - 0.5) * 1.7, depth - 1);
-      }
-    }
-  };
-  // Flared root base + a fat trunk.
-  const root = new THREE.CylinderGeometry(0.05, 0.085, 0.08, 8);
-  root.translate(0, 0.04, 0);
-  parts.push(colorize(root, bark));
-  branch(new THREE.Vector3(0, 0.05, 0), 0.42, 0.052, 0, 0, 3);
-  return mergeColored(parts);
-}
-
 // ---------------------------------------------------------------------------
 // Materials (per level; disposeObject frees them on level change)
 // ---------------------------------------------------------------------------
@@ -408,7 +345,7 @@ function makeMats() {
   const tx = textures();
   return {
     snow: new THREE.MeshLambertMaterial({ color: 0xf0f1ff, map: tx.snow }),
-    path: new THREE.MeshLambertMaterial({ color: 0xa4a6c4, map: tx.road }), // cleared street, darker than the snow
+    path: new THREE.MeshLambertMaterial({ color: 0xe6dcea, map: tx.road }), // cleared street, darker than the snow
     kerb: new THREE.MeshLambertMaterial({ color: 0x8a8ca4 }),
     roof: new THREE.MeshLambertMaterial({ color: 0xe2e5f5, map: tx.shingles }),
     roofSnow: new THREE.MeshLambertMaterial({ color: 0xf4f5ff }),
@@ -1108,8 +1045,8 @@ function buildBigTree(def, ctx) {
 // ---------------------------------------------------------------------------
 function smallTree(x, z, s, ctx) {
   const H = 9 * s; // tall snowy pines, like the PC game
-  ctx.tallPineGeo ??= tallPineGeometry(11);
-  const m = new THREE.Mesh(ctx.tallPineGeo, ctx.mats.pine);
+  ctx.nearPineGeo ??= pineBoughGeometry(11, { tiers: 11, boughs: 11 }); // fuller than the forest's
+  const m = new THREE.Mesh(ctx.nearPineGeo, ctx.mats.pine);
   m.position.set(x, 0, z);
   m.scale.set(H * 0.78, H, H * 0.78);
   m.rotation.y = Math.abs(x * 12.9898 + z * 78.233) % (Math.PI * 2);
@@ -2213,49 +2150,11 @@ function groundHeight(x, z) {
   return t * (5 + n);
 }
 
-/** Dense snowy forest ring around the town (one InstancedMesh, no colliders). */
-/** Tall, slender snowy pine (height 1): many drooping tiers, snow on every one. */
-function tallPineGeometry(seed = 9) {
-  const rnd = mulberry(seed);
-  const parts = [];
-  const trunk = new THREE.CylinderGeometry(0.012, 0.022, 0.12, 6);
-  trunk.translate(0, 0.06, 0);
-  parts.push(colorize(trunk, 0x3a2a26));
-  const tiers = 10;
-  for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1);
-    const y0 = 0.07 + t * 0.82;
-    const r = 0.2 * (1 - t * 0.85) + 0.02;
-    const th = 0.16 - t * 0.05;
-    const seg = 9;
-    const green = new THREE.ConeGeometry(r, th, seg, 1, true);
-    const gp = green.attributes.position;
-    for (let k = 0; k < gp.count; k++) {
-      if (gp.getY(k) < 0) {
-        const j = 0.88 + rnd() * 0.3;
-        gp.setX(k, gp.getX(k) * j); gp.setZ(k, gp.getZ(k) * j); gp.setY(k, gp.getY(k) - 0.02 * rnd());
-      }
-    }
-    green.computeVertexNormals();
-    green.rotateY(rnd() * Math.PI);
-    green.translate(0, y0 + th / 2, 0);
-    parts.push(colorize(green, i % 2 ? 0x2b5546 : 0x22463b));
-    const snow = new THREE.ConeGeometry(r * 0.93, th * 0.7, seg, 1, false);
-    snow.rotateY(rnd() * Math.PI);
-    snow.translate(0, y0 + th * 0.78, 0);
-    parts.push(colorize(snow, 0xf0f2ff));
-  }
-  const tip = new THREE.ConeGeometry(0.02, 0.09, 6);
-  tip.translate(0, 0.95, 0);
-  parts.push(colorize(tip, 0xf0f2ff));
-  return mergeColored(parts);
-}
-
 /** Dense wall of tall snowy pines all round town (+ taller ones further out). */
 function forestRing(ctx, def) {
   const rnd = mulberry(def.name.length * 31 + 5);
   const inner = def.forestInner ?? 25;
-  ctx.tallPineGeo ??= tallPineGeometry(11);
+  ctx.tallPineGeo ??= pineBoughGeometry(11);
   const rings = [
     { count: 420, r0: inner, r1: inner + 16, h0: 13, h1: 22 }, // the front wall
     { count: 300, r0: inner + 14, r1: inner + 48, h0: 18, h1: 30 }, // towering behind, up the hills
@@ -2535,7 +2434,7 @@ function makeCtx() {
   return {
     root: new THREE.Group(), surfaces: [], animators: [], colliders: [], windowSpots: [], doors: [], ropeObstacles: [],
     env: { night: 0 }, // main sets env.night each frame (0 dusk .. 1 night)
-    mats, pineGeo: pineGeometry(3), bareGeo: bareTreeGeometry(5),
+    mats, pineGeo: pineGeometry(3), bareGeo: curlyTreeGeometry(5),
     icicleGeo: new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI),
     bushGeo: new THREE.IcosahedronGeometry(1, 1),
   };

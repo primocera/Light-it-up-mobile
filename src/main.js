@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { makeGrade } from './grade.js';
 import { LightPool } from './glow.js';
 
 import { LEVELS, TOWN_NAME } from './levels.js';
@@ -53,20 +53,9 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.35, 1.45);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-// Soft vignette + a touch of warmth in the highlights, like a holiday postcard.
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main() {
-      vec4 c = texture2D(tDiffuse, vUv);
-      float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-      c.rgb += vec3(0.05, 0.025, -0.02) * smoothstep(0.55, 1.0, l);
-      vec2 d = vUv - 0.5;
-      c.rgb *= 1.0 - smoothstep(0.45, 0.95, length(d * vec2(1.15, 1.0))) * 0.3;
-      gl_FragColor = c;
-    }`,
-}));
+const grade = makeGrade();
+composer.addPass(grade);
+
 
 const snow = new Snowfall(scene);
 const strands = new StrandSystem(scene, renderer);
@@ -1067,6 +1056,7 @@ function frame() {
   level?.update(dt, elapsed);
   snow.update(dt, elapsed, player.pos);
   atmosphere.update?.(dt, elapsed, player.pos);
+  grade.setNight(atmosphere.night);
   if (insideShop) scene.fog.density = 0.002; // no night mist indoors
 
   if (save.fx === 'high') composer.render(dt);

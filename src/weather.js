@@ -10,8 +10,8 @@ import { glowTexture } from './util.js';
 export const NIGHTFALL_SECS = 300;
 
 const DUSK = {
-  top: 0x4a58c0, mid: 0x8a96e2, horizon: 0xcdc8f0, fog: 0xa9addf, fogDensity: 0.0085,
-  hemiSky: 0x7282f4, hemiGround: 0x5054b8, hemi: 0.9, sun: 0xfff0e0, sunI: 1.8, fill: 0x8a8cff, fillI: 0.3,
+  top: 0x4a62bc, mid: 0x7f90d4, horizon: 0xb4b2e0, fog: 0x9ca2d8, fogDensity: 0.011,
+  hemiSky: 0xa0a6ea, hemiGround: 0x7476bc, hemi: 1.2, sun: 0xffe6dc, sunI: 3.9, fill: 0x8a8cff, fillI: 0.4,
   mtn: 0xb6b6e2, cap: 0xc8c7ec, exposure: 1.1,
 };
 // Night like the PC game's town square: a glowing purple-magenta sky, soft
